@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Basketball Scorebug Overlay</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 1920px;
+    height: 1080px;
+    background: transparent !important;
+    background-color: transparent !important;
+    overflow: hidden;
+  }
+
+  /* ─────────────────────────────────────────
+     SCOREBUG SHELL
+     ───────────────────────────────────────── */
+  #scorebug {
+    position: absolute;
+    bottom: 32px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: stretch;
+    font-family: 'Barlow Condensed', sans-serif;
+    filter: drop-shadow(0 4px 24px rgba(0,0,0,0.7));
+    /* width is set dynamically by JS based on active elements */
+    transition: width 0.35s cubic-bezier(0.4,0,0.2,1);
+    height: 100px;
+  }
+
+  /* ─────────────────────────────────────────
+     TEAM BLOCKS
+     ───────────────────────────────────────── */
+  .team-block {
+    /* Width driven by JS so it can shrink when swatch hidden */
+    display: flex;
+    position: relative;
+    overflow: hidden;
+    transition: width 0.35s cubic-bezier(0.4,0,0.2,1),
+                border-radius 0.35s;
+    flex-shrink: 0;
+  }
+  .team-block.home { border-radius: 10px 0 0 10px; }
+  .team-block.away { border-radius: 0 10px 10px 0; }
+
+  .team-color-bar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 5px;
+    z-index: 3;
+    transition: background 0.3s;
+  }
+
+  .team-inner {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 0 14px;
+    gap: 10px;
+    background: rgba(10,10,18,0.92);
+  }
+  .team-block.away .team-inner { flex-direction: row-reverse; }
+
+  /* ─────────────────────────────────────────
+     TEAM SWATCH (logo / color block)
+     toggle: showTeamLogo
+     ───────────────────────────────────────── */
+  .team-swatch {
+    width: 62px;
+    height: 74px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+    transition: width 0.3s ease, opacity 0.3s ease, margin 0.3s ease;
+  }
+  .team-swatch::after {
+    content: '';
+    position: absolute; inset: 0;
+    border-radius: 6px;
+    background: linear-gradient(160deg, rgba(255,255,255,0.13) 0%, transparent 55%);
+    pointer-events: none;
+    z-index: 2;
+  }
+  .team-swatch img.team-logo {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: contain;
+    padding: 6px;
+    z-index: 1;
+    filter: drop-shadow(0 1px 4px rgba(0,0,0,0.5));
+  }
+  /* Hidden state */
+  .team-swatch.hidden {
+    width: 0 !important;
+    opacity: 0;
+    margin: 0 !important;
+  }
+
+  /* ─────────────────────────────────────────
+     TEAM INFO
+     ───────────────────────────────────────── */
+  .team-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    gap: 0;
+  }
+  .team-block.away .team-info { align-items: flex-end; }
+
+  .team-abbr {
+    font-size: 36px;
+    font-weight: 900;
+    line-height: 1;
+    color: #fff;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+  }
+
+  /* toggle: showTeamName */
+  .team-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: rgba(255,255,255,0.6);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 150px;
+    /* Animate in/out */
+    max-height: 20px;
+    opacity: 1;
+    margin-top: 1px;
+    transition: max-height 0.3s ease, opacity 0.25s ease, margin 0.3s ease;
+  }
+  .team-name.hidden {
+    max-height: 0;
+    opacity: 0;
+    margin-top: 0;
+    overflow: hidden;
+  }
+
+  /* ─────────────────────────────────────────
+     TIMEOUT PIPS
+     toggle: showTimeouts
+     ───────────────────────────────────────── */
+  .timeout-row {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+    max-height: 20px;
+    opacity: 1;
+    margin-top: 5px;
+    overflow: hidden;
+    transition: max-height 0.3s ease, opacity 0.25s ease, margin 0.3s ease;
+  }
+  .team-block.away .timeout-row { flex-direction: row-reverse; }
+  .timeout-row.hidden {
+    max-height: 0;
+    opacity: 0;
+    margin-top: 0;
+  }
+  .pip {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(255,255,255,0.4);
+    background: transparent;
+    transition: all 0.4s ease;
+  }
+  .pip.active {
+    background: rgba(255,255,255,0.85);
+    border-color: rgba(255,255,255,0.85);
+    box-shadow: 0 0 4px rgba(255,255,255,0.5);
+  }
+  .pip.used { opacity: 0.2; animation: pipFade 0.5s ease; }
+  @keyframes pipFade {
+    from { opacity: 0.85; transform: scale(1.3); }
+    to   { opacity: 0.2;  transform: scale(1); }
+  }
+
+  /* ─────────────────────────────────────────
+     FOUL ROW
+     toggle: showFouls
+     ───────────────────────────────────────── */
+  .foul-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-height: 20px;
+    opacity: 1;
+    margin-top: 3px;
+    overflow: hidden;
+    transition: max-height 0.3s ease, opacity 0.25s ease, margin 0.3s ease;
+  }
+  .team-block.away .foul-row { flex-direction: row-reverse; }
+  .foul-row.hidden {
+    max-height: 0;
+    opacity: 0;
+    margin-top: 0;
+  }
+  .foul-label {
+    font-size: 10px; font-weight: 700;
+    color: rgba(255,255,255,0.4);
+    text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .foul-count { font-size: 13px; font-weight: 800; color: rgba(255,255,255,0.8); }
+  .bonus-badge {
+    font-size: 9px; font-weight: 800;
+    padding: 1px 5px; border-radius: 3px;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    opacity: 0; transform: scale(0.8);
+    transition: opacity 0.3s ease, transform 0.3s ease;
+  }
+  .bonus-badge.active { opacity: 1; transform: scale(1); animation: bonusPulse 2s infinite; }
+  .bonus-badge.bonus        { background: rgba(255,165,0,0.25); color: #FFA500; border: 1px solid rgba(255,165,0,0.5); }
+  .bonus-badge.double-bonus { background: rgba(255,60,60,0.25);  color: #FF5050; border: 1px solid rgba(255,60,60,0.5); }
+  @keyframes bonusPulse {
+    0%,100% { box-shadow: 0 0 4px rgba(255,165,0,0.3); }
+    50%      { box-shadow: 0 0 10px rgba(255,165,0,0.7); }
+  }
+
+  /* ─────────────────────────────────────────
+     SCORE
+     ───────────────────────────────────────── */
+  .score-block {
+    font-size: 56px; font-weight: 900;
+    color: #fff; line-height: 1;
+    letter-spacing: -1px; flex-shrink: 0;
+    text-shadow: 0 2px 12px rgba(0,0,0,0.5);
+  }
+  .score-block.flash { animation: scoreFlash 0.6s ease; }
+  @keyframes scoreFlash {
+    0%   { color: #fff;    text-shadow: 0 0 20px rgba(255,255,255,0.8); }
+    30%  { color: #FFD700; text-shadow: 0 0 30px rgba(255,215,0,0.9); }
+    100% { color: #fff;    text-shadow: 0 2px 12px rgba(0,0,0,0.5); }
+  }
+
+  /* ─────────────────────────────────────────
+     CENTER CLOCK BLOCK
+     ───────────────────────────────────────── */
+  #center-block {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(5,5,14,0.96);
+    position: relative;
+    gap: 2px;
+    border-left: 1px solid rgba(255,255,255,0.08);
+    border-right: 1px solid rgba(255,255,255,0.08);
+    width: 170px;
+    transition: width 0.35s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  /* toggle: showPeriod */
+  .period-label {
+    font-size: 11px; font-weight: 700;
+    color: rgba(255,255,255,0.5);
+    text-transform: uppercase; letter-spacing: 2px;
+    max-height: 20px; opacity: 1;
+    overflow: hidden;
+    transition: max-height 0.3s ease, opacity 0.25s ease;
+  }
+  .period-label.hidden { max-height: 0; opacity: 0; }
+
+  .game-clock {
+    font-size: 40px; font-weight: 900;
+    color: #fff; line-height: 1;
+    letter-spacing: 1px;
+    font-variant-numeric: tabular-nums;
+    transition: font-size 0.3s ease;
+  }
+  /* When period is hidden, clock can be a bit larger */
+  .game-clock.no-period { font-size: 44px; }
+  .game-clock.critical { animation: clockPulse 1s infinite; }
+  @keyframes clockPulse { 0%,100%{color:#fff;} 50%{color:#FF4444;} }
+
+  /* toggle: showShotClock */
+  .shot-clock-row {
+    display: flex; align-items: center; gap: 5px;
+    max-height: 28px; opacity: 1; margin-top: 1px;
+    overflow: hidden;
+    transition: max-height 0.3s ease, opacity 0.25s ease, margin 0.3s ease;
+  }
+  .shot-clock-row.hidden { max-height: 0; opacity: 0; margin-top: 0; }
+  .shot-clock-label {
+    font-size: 9px; font-weight: 700;
+    color: rgba(255,255,255,0.3);
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+  .shot-clock {
+    font-size: 20px; font-weight: 800;
+    color: rgba(255,255,255,0.75);
+    font-variant-numeric: tabular-nums; line-height: 1;
+  }
+  .shot-clock.urgent { color: #FF6B35; animation: shotClockUrgent 0.5s infinite; }
+  @keyframes shotClockUrgent { 0%,100%{opacity:1;} 50%{opacity:0.6;} }
+
+  /* toggle: showPossession */
+  #possession-row {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    max-height: 20px; opacity: 1; margin-top: 3px;
+    overflow: hidden;
+    transition: max-height 0.3s ease, opacity 0.25s ease, margin 0.3s ease;
+  }
+  #possession-row.hidden { max-height: 0; opacity: 0; margin-top: 0; }
+  .poss-indicator {
+    width: 10px; height: 10px;
+    border: 2px solid rgba(255,255,255,0.2);
+    border-radius: 50%; transition: all 0.3s;
+  }
+  .poss-indicator.active {
+    background: #fff; border-color: #fff;
+    box-shadow: 0 0 8px rgba(255,255,255,0.7);
+  }
+  .poss-diamond { font-size: 10px; color: rgba(255,255,255,0.3); }
+
+  /* Live clock blink dot */
+  .clock-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: #4CAF50;
+    position: absolute; top: 8px; right: 8px;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .clock-dot.running { opacity: 1; animation: dotBlink 1s infinite; }
+  @keyframes dotBlink { 0%,100%{opacity:1;} 50%{opacity:0.3;} }
+
+</style>
+</head>
+<body>
+
+<div id="scorebug">
+
+  <!-- HOME TEAM -->
+  <div class="team-block home" id="home-block">
+    <div class="team-color-bar" id="home-color-bar"></div>
+    <div class="team-inner">
+      <div class="team-swatch" id="home-swatch"></div>
+      <div class="team-info">
+        <div class="team-abbr" id="home-abbr">HOM</div>
+        <div class="team-name" id="home-name">Home Team</div>
+        <div class="timeout-row" id="home-timeouts"></div>
+        <div class="foul-row">
+          <span class="foul-label">FL</span>
+          <span class="foul-count" id="home-fouls">0</span>
+          <span class="bonus-badge bonus"        id="home-bonus">BONUS</span>
+          <span class="bonus-badge double-bonus" id="home-dbonus">DBL</span>
+        </div>
+      </div>
+      <div class="score-block" id="home-score">0</div>
+    </div>
+  </div>
+
+  <!-- CENTER CLOCK -->
+  <div id="center-block">
+    <div class="clock-dot" id="clock-dot"></div>
+    <div class="period-label" id="period-label">Q1</div>
+    <div class="game-clock"   id="game-clock">10:00</div>
+    <div class="shot-clock-row" id="shot-clock-row">
+      <span class="shot-clock-label">SC</span>
+      <span class="shot-clock" id="shot-clock">24</span>
+    </div>
+    <div id="possession-row">
+      <div class="poss-indicator" id="poss-home"></div>
+      <span class="poss-diamond">◆</span>
+      <div class="poss-indicator" id="poss-away"></div>
+    </div>
+  </div>
+
+  <!-- AWAY TEAM -->
+  <div class="team-block away" id="away-block">
+    <div class="team-color-bar" id="away-color-bar"></div>
+    <div class="team-inner">
+      <div class="team-swatch" id="away-swatch"></div>
+      <div class="team-info">
+        <div class="team-abbr" id="away-abbr">AWY</div>
+        <div class="team-name" id="away-name">Away Team</div>
+        <div class="timeout-row" id="away-timeouts"></div>
+        <div class="foul-row">
+          <span class="foul-label">FL</span>
+          <span class="foul-count" id="away-fouls">0</span>
+          <span class="bonus-badge bonus"        id="away-bonus">BONUS</span>
+          <span class="bonus-badge double-bonus" id="away-dbonus">DBL</span>
+        </div>
+      </div>
+      <div class="score-block" id="away-score">0</div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  SCOREBUG OVERLAY
+//
+//  State source priority:
+//    1. Server SSE stream  (when served via node server.js)
+//    2. BroadcastChannel   (same-browser instant sync)
+//    3. localStorage       (fallback / file:// mode)
+//    4. 500ms poll         (OBS browser source / last resort)
+// ══════════════════════════════════════════════════════════════
+
+const DEFAULT_STATE = {
+  homeAbbr:"HOM", homeName:"Home Team", homeScore:0,
+  homeColor:"#C8102E", homeTimeouts:7, homeFouls:0,
+  homeBonus:false, homeDoubleBonus:false,
+  awayAbbr:"AWY", awayName:"Away Team", awayScore:0,
+  awayColor:"#1D428A", awayTimeouts:7, awayFouls:0,
+  awayBonus:false, awayDoubleBonus:false,
+  quarter:1, gameClock:"10:00", shotClock:24,
+  clockRunning:false, possession:"home", period:"Q1"
+};
+const DEFAULT_LOGOS   = { homeLogoData:null, awayLogoData:null };
+const DEFAULT_DISPLAY = {
+  showShotClock:true, showTimeouts:true, showFouls:true,
+  showTeamName:true, showTeamLogo:true, showPossession:true, showPeriod:true
+};
+
+// ── Live state cache (populated by SSE or localStorage) ──
+let _state   = { ...DEFAULT_STATE };
+let _logos   = { ...DEFAULT_LOGOS };
+let _display = { ...DEFAULT_DISPLAY };
+
+// ── localStorage fallback readers ──
+function lsGetState()   { try { const r=localStorage.getItem("scorebug");         return r?{...DEFAULT_STATE,  ...JSON.parse(r)}:{...DEFAULT_STATE};   } catch(e){ return {...DEFAULT_STATE}; } }
+function lsGetLogos()   { try { const r=localStorage.getItem("scorebug_logos");   return r?{...DEFAULT_LOGOS,  ...JSON.parse(r)}:{...DEFAULT_LOGOS};   } catch(e){ return {...DEFAULT_LOGOS}; } }
+function lsGetDisplay() { try { const r=localStorage.getItem("scorebug_display"); return r?{...DEFAULT_DISPLAY,...JSON.parse(r)}:{...DEFAULT_DISPLAY}; } catch(e){ return {...DEFAULT_DISPLAY}; } }
+
+// ── Server-Sent Events connection ──
+// Detects whether we are being served by the Node server (http://) vs opened
+// as a local file (file://).  Falls back gracefully in file:// mode.
+let _useServer = (location.protocol === 'http:' || location.protocol === 'https:');
+let _sseConnected = false;
+
+if (_useServer) {
+  function connectSSE() {
+    const evtSrc = new EventSource('/api/events');
+
+    evtSrc.addEventListener('state', (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        if (payload.state)   _state   = { ...DEFAULT_STATE,   ...payload.state };
+        if (payload.logos)   _logos   = { ...DEFAULT_LOGOS,   ...payload.logos };
+        if (payload.display) _display = { ...DEFAULT_DISPLAY, ...payload.display };
+        render();
+      } catch(_) {}
+    });
+
+    evtSrc.onopen  = () => { _sseConnected = true;  updateConnectionBadge(true); };
+    evtSrc.onerror = () => { _sseConnected = false; updateConnectionBadge(false);
+      // EventSource auto-reconnects; we just update the badge
+    };
+  }
+  connectSSE();
+}
+
+function updateConnectionBadge(ok) {
+  const dot = document.getElementById('clock-dot');
+  if (!dot) return;
+  // Reuse the clock-dot as a subtle server-status indicator on the overlay
+  // (it's only visible when clock is running anyway, so no conflict)
+}
+
+// ── BroadcastChannel (same-browser, e.g. control panel in another tab) ──
+try {
+  const bc = new BroadcastChannel('scorebug_channel');
+  bc.onmessage = () => {
+    // Re-read from localStorage (set by control panel) then render
+    _state   = lsGetState();
+    _logos   = lsGetLogos();
+    _display = lsGetDisplay();
+    render();
+  };
+} catch(e) {}
+
+// ── storage event (different window/tab writing localStorage) ──
+window.addEventListener('storage', (e) => {
+  if (!['scorebug','scorebug_logos','scorebug_display'].includes(e.key)) return;
+  _state   = lsGetState();
+  _logos   = lsGetLogos();
+  _display = lsGetDisplay();
+  render();
+});
+
+// ── Polling fallback (OBS browser source / SSE not available) ──
+// Only poll localStorage when NOT connected to SSE server
+setInterval(() => {
+  if (_sseConnected) return;
+  const s = lsGetState(), l = lsGetLogos(), d = lsGetDisplay();
+  _state = s; _logos = l; _display = d;
+  render();
+}, 500);
+
+// ═══════════════════════════════════════════════════════════
+//  DOM helpers
+// ═══════════════════════════════════════════════════════════
+
+const _logoCache = {};
+function updateSwatch(id, color, logoData) {
+  const el = document.getElementById(id);
+  el.style.background = color;
+  if (logoData !== _logoCache[id]) {
+    _logoCache[id] = logoData;
+    const old = el.querySelector('.team-logo');
+    if (old) old.remove();
+    if (logoData) {
+      const img = document.createElement('img');
+      img.className = 'team-logo';
+      img.src = logoData;
+      el.appendChild(img);
+    }
+  }
+}
+
+const _pipCache = {};
+function buildPips(id, remaining) {
+  if (_pipCache[id] === remaining) return;
+  _pipCache[id] = remaining;
+  const el = document.getElementById(id);
+  el.innerHTML = '';
+  for (let i = 0; i < 7; i++) {
+    const pip = document.createElement('div');
+    pip.className = i < remaining ? 'pip active' : 'pip used';
+    el.appendChild(pip);
+  }
+}
+
+const _prev = { home: null, away: null };
+function maybeFlash(elId, newVal, side) {
+  const el = document.getElementById(elId);
+  if (newVal !== _prev[side]) {
+    el.textContent = newVal;
+    if (_prev[side] !== null) {
+      el.classList.remove('flash');
+      void el.offsetWidth;
+      el.classList.add('flash');
+    }
+    _prev[side] = newVal;
+  }
+}
+
+function applyDisplay(d) {
+  document.getElementById('shot-clock-row').classList.toggle('hidden', !d.showShotClock);
+  document.getElementById('possession-row').classList.toggle('hidden', !d.showPossession);
+  document.getElementById('period-label').classList.toggle('hidden', !d.showPeriod);
+  document.getElementById('game-clock').classList.toggle('no-period', !d.showPeriod);
+  document.getElementById('home-name').classList.toggle('hidden', !d.showTeamName);
+  document.getElementById('away-name').classList.toggle('hidden', !d.showTeamName);
+  document.getElementById('home-timeouts').classList.toggle('hidden', !d.showTimeouts);
+  document.getElementById('away-timeouts').classList.toggle('hidden', !d.showTimeouts);
+  document.querySelectorAll('.foul-row').forEach(el => el.classList.toggle('hidden', !d.showFouls));
+  document.getElementById('home-swatch').classList.toggle('hidden', !d.showTeamLogo);
+  document.getElementById('away-swatch').classList.toggle('hidden', !d.showTeamLogo);
+  const swatchSpace = 72;
+  const teamW  = d.showTeamLogo ? 300 : (300 - swatchSpace);
+  const totalW = teamW * 2 + 170;
+  document.getElementById('scorebug').style.width   = totalW + 'px';
+  document.getElementById('home-block').style.width = teamW + 'px';
+  document.getElementById('away-block').style.width = teamW + 'px';
+}
+
+// ═══════════════════════════════════════════════════════════
+//  Main render  — reads from _state / _logos / _display cache
+// ═══════════════════════════════════════════════════════════
+
+function render() {
+  const s = _state, logos = _logos, d = _display;
+
+  document.getElementById('home-abbr').textContent  = s.homeAbbr;
+  document.getElementById('home-name').textContent  = s.homeName;
+  document.getElementById('home-fouls').textContent = s.homeFouls;
+  updateSwatch('home-swatch', s.homeColor, logos.homeLogoData);
+  document.getElementById('home-color-bar').style.background = s.homeColor;
+  document.getElementById('home-bonus').classList.toggle('active',  s.homeBonus && !s.homeDoubleBonus);
+  document.getElementById('home-dbonus').classList.toggle('active', s.homeDoubleBonus);
+  buildPips('home-timeouts', s.homeTimeouts);
+  maybeFlash('home-score', s.homeScore, 'home');
+
+  document.getElementById('away-abbr').textContent  = s.awayAbbr;
+  document.getElementById('away-name').textContent  = s.awayName;
+  document.getElementById('away-fouls').textContent = s.awayFouls;
+  updateSwatch('away-swatch', s.awayColor, logos.awayLogoData);
+  document.getElementById('away-color-bar').style.background = s.awayColor;
+  document.getElementById('away-bonus').classList.toggle('active',  s.awayBonus && !s.awayDoubleBonus);
+  document.getElementById('away-dbonus').classList.toggle('active', s.awayDoubleBonus);
+  buildPips('away-timeouts', s.awayTimeouts);
+  maybeFlash('away-score', s.awayScore, 'away');
+
+  document.getElementById('period-label').textContent = s.period;
+  document.getElementById('game-clock').textContent   = s.gameClock;
+  document.getElementById('clock-dot').classList.toggle('running', s.clockRunning);
+  const parts    = String(s.gameClock||'0:00').split(':');
+  const totalSec = (parseInt(parts[0])||0)*60 + (parseInt(parts[1])||0);
+  document.getElementById('game-clock').classList.toggle('critical', s.quarter >= 4 && totalSec <= 120 && s.clockRunning);
+
+  const sc = Number(s.shotClock);
+  const scEl = document.getElementById('shot-clock');
+  scEl.textContent = sc;
+  scEl.classList.toggle('urgent', sc > 0 && sc <= 5);
+
+  document.getElementById('poss-home').classList.toggle('active', s.possession === 'home');
+  document.getElementById('poss-away').classList.toggle('active', s.possession === 'away');
+
+  applyDisplay(d);
+}
+
+// ── Bootstrap: load initial state from localStorage then render once ──
+_state   = lsGetState();
+_logos   = lsGetLogos();
+_display = lsGetDisplay();
+render();
+</script>
+</body>
+</html>

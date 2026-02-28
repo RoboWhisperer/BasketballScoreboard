@@ -1,0 +1,1129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🏀 Scorebug Control Panel</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800;900&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #0d0d1a;
+    --surface:  #13131f;
+    --surface2: #1a1a2e;
+    --surface3: #22223a;
+    --border:   rgba(255,255,255,0.08);
+    --text:     #e8e8f0;
+    --muted:    rgba(255,255,255,0.4);
+    --green:    #2ecc71; --green-d:  #1a7a43;
+    --blue:     #3498db; --blue-d:   #1a5a8a;
+    --amber:    #f39c12; --amber-d:  #7a4e09;
+    --purple:   #9b59b6; --purple-d: #5a2a70;
+    --red:      #e74c3c; --red-d:    #7a1a1a;
+    --teal:     #1abc9c; --teal-d:   #0e6b58;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Barlow', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex; align-items: center; gap: 16px;
+  }
+  header h1 {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 20px; font-weight: 900;
+    letter-spacing: 1px; text-transform: uppercase; color: #fff;
+  }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--green);
+    animation: blink 1.2s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .header-status { font-size: 12px; color: var(--muted); margin-left: auto; }
+
+  /* ── Mini Preview ── */
+  #preview-area {
+    background: #0a0a14;
+    border-bottom: 2px solid var(--border);
+    padding: 12px 20px;
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+  }
+  #mini-scorebug {
+    display: flex; align-items: stretch;
+    border-radius: 6px; overflow: hidden;
+    height: 52px; width: 480px;
+    font-family: 'Barlow Condensed', sans-serif;
+    filter: drop-shadow(0 2px 12px rgba(0,0,0,0.8));
+    flex-shrink: 0;
+  }
+  .mini-team {
+    flex:1; display:flex; align-items:center;
+    background: rgba(10,10,18,0.95); gap:6px; padding:0 8px;
+  }
+  .mini-team.away { flex-direction: row-reverse; }
+  .mini-swatch { width:28px; height:36px; border-radius:3px; flex-shrink:0; position:relative; overflow:hidden; }
+  .mini-swatch img.mini-logo { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; padding:3px; filter:drop-shadow(0 1px 3px rgba(0,0,0,0.5)); }
+  .mini-team-info { flex:1; }
+  .mini-abbr  { font-size:18px; font-weight:900; color:#fff; line-height:1; }
+  .mini-name-sm { font-size:8px; font-weight:600; color:rgba(255,255,255,0.5); text-transform:uppercase; }
+  .mini-score { font-size:28px; font-weight:900; color:#fff; }
+  .mini-center {
+    width:90px; flex-shrink:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    background: rgba(5,5,14,0.97);
+    border-left:1px solid rgba(255,255,255,0.08);
+    border-right:1px solid rgba(255,255,255,0.08);
+  }
+  .mini-period { font-size:8px; font-weight:700; color:rgba(255,255,255,0.4); letter-spacing:1.5px; text-transform:uppercase; }
+  .mini-clock  { font-size:20px; font-weight:900; color:#fff; line-height:1; }
+  .mini-sc     { font-size:11px; font-weight:800; color:rgba(255,255,255,0.6); }
+  .preview-label { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
+
+  /* ── Layout ── */
+  #main {
+    display: grid;
+    grid-template-columns: 1fr 200px 1fr;
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    margin: 12px;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .panel { background: var(--surface2); padding: 14px; }
+  .panel.center { background: var(--surface); border-left:1px solid var(--border); border-right:1px solid var(--border); }
+
+  /* Visibility panel spans full width */
+  #visibility-panel {
+    grid-column: 1 / -1;
+    background: var(--surface);
+    padding: 14px 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  /* ── Section headers ── */
+  .section-header {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 2px;
+    padding: 4px 0 8px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 10px;
+  }
+  .sh-green  { color: var(--green); }
+  .sh-blue   { color: var(--blue); }
+  .sh-amber  { color: var(--amber); }
+  .sh-purple { color: var(--purple); }
+  .sh-red    { color: var(--red); }
+  .sh-teal   { color: var(--teal); }
+  .sh-white  { color: rgba(255,255,255,0.6); }
+
+  /* ── Inputs ── */
+  input[type=text], input[type=number], input[type=color], select {
+    background: var(--surface3); border:1px solid var(--border);
+    color: var(--text); border-radius:5px;
+    padding: 6px 8px; font-family:'Barlow',sans-serif; font-size:13px;
+    width:100%; transition:border-color 0.2s;
+  }
+  input[type=text]:focus, input[type=number]:focus, select:focus {
+    outline:none; border-color:rgba(255,255,255,0.3);
+  }
+  input[type=color] { padding:2px 4px; height:32px; cursor:pointer; }
+  label { font-size:11px; color:var(--muted); display:block; margin-bottom:3px; text-transform:uppercase; letter-spacing:0.5px; }
+  .field { margin-bottom:8px; }
+  .field-row { display:flex; gap:6px; align-items:flex-end; }
+  .field-row .field { flex:1; margin-bottom:0; }
+
+  /* ── Buttons ── */
+  button {
+    border:none; border-radius:5px; cursor:pointer;
+    font-family:'Barlow Condensed',sans-serif; font-weight:700;
+    text-transform:uppercase; letter-spacing:0.5px;
+    transition:all 0.1s; user-select:none;
+    padding:7px 10px; font-size:14px; color:#fff;
+  }
+  button:active { transform:scale(0.96); }
+  .btn-green  { background:var(--green-d);  } .btn-green:hover  { background:var(--green); }
+  .btn-blue   { background:var(--blue-d);   } .btn-blue:hover   { background:var(--blue); }
+  .btn-amber  { background:var(--amber-d);  } .btn-amber:hover  { background:var(--amber); color:#000; }
+  .btn-purple { background:var(--purple-d); } .btn-purple:hover { background:var(--purple); }
+  .btn-red    { background:var(--red-d);    } .btn-red:hover    { background:var(--red); }
+  .btn-teal   { background:var(--teal-d);   } .btn-teal:hover   { background:var(--teal); }
+  .btn-gray   { background:#2a2a3a; } .btn-gray:hover { background:#3a3a5a; }
+  .btn-big  { padding:10px 12px; font-size:18px; flex:1; }
+  .btn-sm   { padding:5px 8px; font-size:12px; }
+  .btn-full { width:100%; margin-top:5px; }
+  .score-row { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-bottom:5px; }
+  .score-display {
+    font-family:'Barlow Condensed',sans-serif; font-size:52px; font-weight:900;
+    text-align:center; color:#fff; line-height:1; margin:6px 0;
+    text-shadow:0 2px 8px rgba(0,0,0,0.5);
+  }
+  .foul-display {
+    font-family:'Barlow Condensed',sans-serif; font-size:28px; font-weight:900;
+    text-align:center; color:var(--amber); line-height:1; margin:4px 0;
+  }
+  .timeout-display { display:flex; justify-content:center; gap:5px; margin:6px 0; }
+  .to-pip { width:12px; height:12px; border-radius:50%; border:2px solid var(--purple); background:transparent; transition:background 0.3s; }
+  .to-pip.active { background:var(--purple); }
+  .sep { height:1px; background:var(--border); margin:10px 0; }
+  .poss-row { display:flex; gap:5px; margin-top:4px; }
+  .poss-btn { flex:1; padding:8px; }
+  .poss-btn.active-poss { outline:2px solid #fff; }
+  .clock-display { font-family:'Barlow Condensed',sans-serif; font-size:40px; font-weight:900; text-align:center; color:var(--blue); letter-spacing:2px; margin:6px 0; }
+  .period-btns { display:flex; gap:4px; flex-wrap:wrap; }
+  .period-btn { flex:1; padding:7px 4px; font-size:13px; min-width:40px; }
+  #undo-log { font-size:11px; color:var(--muted); max-height:60px; overflow-y:auto; margin-top:6px; border:1px solid var(--border); border-radius:4px; padding:4px 6px; background:var(--surface); }
+  #undo-log p { padding:1px 0; border-bottom:1px solid var(--border); }
+
+  /* ── Logo upload ── */
+  .logo-upload-area {
+    border:2px dashed var(--border); border-radius:6px;
+    padding:8px; text-align:center; cursor:pointer;
+    transition:border-color 0.2s,background 0.2s;
+    position:relative; margin-bottom:5px;
+  }
+  .logo-upload-area:hover { border-color:rgba(255,255,255,0.3); background:var(--surface3); }
+  .logo-upload-area input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+  .logo-preview-wrap { display:flex; align-items:center; gap:8px; margin-top:4px; }
+  .logo-thumb-bg { width:44px; height:44px; border-radius:5px; flex-shrink:0; display:flex; align-items:center; justify-content:center; overflow:hidden; border:1px solid var(--border); }
+  .logo-thumb-bg img { width:100%; height:100%; object-fit:contain; padding:3px; }
+  .logo-upload-label { font-size:11px; color:var(--muted); text-align:left; flex:1; line-height:1.3; }
+
+  /* ── TOGGLE SWITCHES ── */
+  .toggle-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 10px;
+  }
+  .toggle-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--surface3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    gap: 10px;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    user-select: none;
+  }
+  .toggle-item:hover { border-color: rgba(255,255,255,0.2); background: #26263e; }
+  .toggle-item.active { border-color: var(--teal); background: rgba(26,188,156,0.08); }
+
+  .toggle-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .toggle-label span:first-child {
+    font-family: 'Barlow Condensed', sans-serif;
+    font-size: 14px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.5px;
+    color: #fff;
+  }
+  .toggle-label span:last-child {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: none;
+    letter-spacing: 0;
+  }
+
+  /* The actual toggle pill */
+  .toggle-switch {
+    position: relative;
+    width: 40px; height: 22px;
+    flex-shrink: 0;
+  }
+  .toggle-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .toggle-track {
+    position: absolute; inset: 0;
+    background: #2a2a3a;
+    border-radius: 11px;
+    border: 1px solid rgba(255,255,255,0.12);
+    transition: background 0.25s, border-color 0.25s;
+    cursor: pointer;
+  }
+  .toggle-track::after {
+    content: '';
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 16px; height: 16px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.4);
+    transition: transform 0.25s cubic-bezier(0.4,0,0.2,1), background 0.25s;
+  }
+  .toggle-switch input:checked + .toggle-track {
+    background: var(--teal);
+    border-color: var(--teal);
+  }
+  .toggle-switch input:checked + .toggle-track::after {
+    transform: translateX(18px);
+    background: #fff;
+  }
+
+  /* ── Reset section ── */
+  #reset-section {
+    margin: 12px;
+    padding: 12px 14px;
+    background: var(--surface2);
+    border: 1px solid rgba(231,76,60,0.2);
+    border-radius: 8px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  #reset-section span { flex:1; font-size:12px; color:var(--muted); }
+
+  ::-webkit-scrollbar { width:5px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="status-dot"></div>
+  <h1>🏀 Scorebug Control Panel</h1>
+  <span class="header-status" id="header-status">Ready</span>
+</header>
+
+<!-- Mini Preview -->
+<div id="preview-area">
+  <span class="preview-label">Live Preview</span>
+  <div id="mini-scorebug">
+    <div class="mini-team" id="preview-home">
+      <div class="mini-swatch" id="prev-home-swatch"></div>
+      <div class="mini-team-info">
+        <div class="mini-abbr"    id="prev-home-abbr">HOM</div>
+        <div class="mini-name-sm" id="prev-home-name">Home</div>
+      </div>
+      <div class="mini-score" id="prev-home-score">0</div>
+    </div>
+    <div class="mini-center">
+      <div class="mini-period" id="prev-period">Q1</div>
+      <div class="mini-clock"  id="prev-clock">10:00</div>
+      <div class="mini-sc"     id="prev-sc">24</div>
+    </div>
+    <div class="mini-team away" id="preview-away">
+      <div class="mini-swatch" id="prev-away-swatch"></div>
+      <div class="mini-team-info">
+        <div class="mini-abbr"    id="prev-away-abbr">AWY</div>
+        <div class="mini-name-sm" id="prev-away-name">Away</div>
+      </div>
+      <div class="mini-score" id="prev-away-score">0</div>
+    </div>
+  </div>
+</div>
+
+<!-- Main Grid -->
+<div id="main">
+
+  <!-- ═══ HOME TEAM ═══ -->
+  <div class="panel" id="home-panel">
+    <div class="section-header sh-white">🏠 Home Team Setup</div>
+    <div class="field-row">
+      <div class="field">
+        <label>Abbreviation</label>
+        <input type="text" id="inp-home-abbr" maxlength="3" placeholder="HOM" value="HOM">
+      </div>
+      <div class="field">
+        <label>Color</label>
+        <input type="color" id="inp-home-color" value="#C8102E">
+      </div>
+    </div>
+    <div class="field">
+      <label>Full Name</label>
+      <input type="text" id="inp-home-name" placeholder="Home Team" value="Home Team">
+    </div>
+    <button class="btn-gray btn-full btn-sm" onclick="applyTeamSetup()">Apply Team Setup</button>
+    <div style="margin-top:8px;">
+      <label>Team Logo (transparent PNG)</label>
+      <div class="logo-upload-area" id="home-logo-drop">
+        <input type="file" id="inp-home-logo" accept="image/png,image/webp,image/gif,image/svg+xml" onchange="handleLogoUpload('home',this)">
+        <div class="logo-preview-wrap">
+          <div class="logo-thumb-bg" id="home-logo-thumb-bg" style="background:#C8102E;">
+            <img id="home-logo-thumb" src="" style="display:none;">
+          </div>
+          <span class="logo-upload-label" id="home-logo-label">Click or drag to upload<br><span style="color:rgba(255,255,255,0.25)">PNG with transparency recommended</span></span>
+        </div>
+      </div>
+      <button class="btn-red btn-full btn-sm" onclick="clearLogo('home')" id="home-logo-clear" style="display:none;">✕ Remove Logo</button>
+    </div>
+
+    <div class="sep"></div>
+    <div class="section-header sh-green">🏀 Scoring</div>
+    <div class="score-display" id="ctrl-home-score">0</div>
+    <div class="score-row">
+      <button class="btn-big btn-green" onclick="addScore('home',1)">+1</button>
+      <button class="btn-big btn-green" onclick="addScore('home',2)">+2</button>
+      <button class="btn-big btn-green" onclick="addScore('home',3)">+3</button>
+      <button class="btn-big btn-red"   onclick="addScore('home',-1)">−1</button>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Set Score Directly</label>
+        <input type="number" id="inp-home-score" min="0" value="0">
+      </div>
+      <button class="btn-gray btn-sm" style="margin-bottom:0;flex-shrink:0" onclick="setDirectScore('home')">Set</button>
+    </div>
+
+    <div class="sep"></div>
+    <div class="section-header sh-amber">⚠️ Fouls</div>
+    <div class="foul-display" id="ctrl-home-fouls">0</div>
+    <div class="score-row">
+      <button class="btn-big btn-amber" onclick="addFoul('home',1)">+1</button>
+      <button class="btn-big btn-red"   onclick="addFoul('home',-1)">−1</button>
+      <button class="btn-big btn-gray"  onclick="resetFouls('home')">RST</button>
+      <button class="btn-big btn-amber" onclick="toggleBonus('home')">BONUS</button>
+    </div>
+    <div id="home-bonus-status" style="font-size:11px;color:var(--muted);margin-top:3px;">No bonus</div>
+
+    <div class="sep"></div>
+    <div class="section-header sh-purple">⏱ Timeouts</div>
+    <div class="timeout-display" id="ctrl-home-timeouts"></div>
+    <div class="score-row">
+      <button class="btn-big btn-purple" onclick="useTimeout('home')"    style="grid-column:span 2;">Use TO</button>
+      <button class="btn-big btn-gray"   onclick="restoreTimeout('home')" style="grid-column:span 2;">Restore</button>
+    </div>
+  </div>
+
+  <!-- ═══ CENTER ═══ -->
+  <div class="panel center">
+    <div class="section-header sh-blue" style="text-align:center">⏰ Clock</div>
+    <div class="clock-display" id="ctrl-clock">10:00</div>
+    <div style="display:flex;gap:5px;margin-bottom:6px;">
+      <button class="btn-blue" style="flex:2;font-size:16px;padding:9px;" id="clock-toggle-btn" onclick="toggleClock()">▶ START</button>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Set Clock (MM:SS)</label>
+        <input type="text" id="inp-clock" placeholder="10:00" value="10:00" onkeydown="if(event.key==='Enter') setClock()">
+      </div>
+      <button class="btn-gray btn-sm" style="flex-shrink:0" onclick="setClock()">Set</button>
+    </div>
+
+    <div class="sep"></div>
+    <div class="section-header sh-blue">🔢 Shot Clock</div>
+    <div class="clock-display" id="ctrl-shot-clock" style="font-size:32px;">24</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+      <button class="btn-blue btn-sm" id="shot-toggle-btn" onclick="toggleShotClock()">▶ START</button>
+      <button class="btn-gray btn-sm" onclick="resetShotClock(24)">RST 24</button>
+      <button class="btn-gray btn-sm" onclick="resetShotClock(14)">RST 14</button>
+      <button class="btn-gray btn-sm" onclick="resetShotClock(0)">RST 0</button>
+    </div>
+
+    <div class="sep"></div>
+    <div class="section-header sh-blue">📋 Period</div>
+    <div class="period-btns">
+      <button class="period-btn btn-gray" onclick="setPeriod('Q1',1)">Q1</button>
+      <button class="period-btn btn-gray" onclick="setPeriod('Q2',2)">Q2</button>
+      <button class="period-btn btn-gray" onclick="setPeriod('Q3',3)">Q3</button>
+      <button class="period-btn btn-gray" onclick="setPeriod('Q4',4)">Q4</button>
+      <button class="period-btn btn-gray" onclick="setPeriod('OT',5)">OT</button>
+      <button class="period-btn btn-gray" onclick="setPeriod('2OT',6)">2OT</button>
+    </div>
+    <button class="btn-blue  btn-full btn-sm" style="margin-top:5px;" onclick="nextPeriod()">▶▶ Next Period</button>
+    <button class="btn-amber btn-full btn-sm" style="margin-top:4px;" onclick="halftime()">🏀 Halftime Reset</button>
+
+    <div class="sep"></div>
+    <div class="section-header sh-white">🏹 Possession</div>
+    <div class="poss-row">
+      <button class="poss-btn btn-gray" id="poss-home-btn" onclick="setPossession('home')">← HOME</button>
+      <button class="poss-btn btn-gray" id="poss-none-btn" onclick="setPossession('none')">NONE</button>
+      <button class="poss-btn btn-gray" id="poss-away-btn" onclick="setPossession('away')">AWAY →</button>
+    </div>
+
+    <div class="sep"></div>
+    <div class="section-header sh-red">↩ Undo</div>
+    <button class="btn-red btn-full" onclick="undoLastScore()">↩ Undo Last Score</button>
+    <div id="undo-log"><p style="color:var(--muted);text-align:center;">No history</p></div>
+  </div>
+
+  <!-- ═══ AWAY TEAM ═══ -->
+  <div class="panel" id="away-panel">
+    <div class="section-header sh-white">✈️ Away Team Setup</div>
+    <div class="field-row">
+      <div class="field">
+        <label>Abbreviation</label>
+        <input type="text" id="inp-away-abbr" maxlength="3" placeholder="AWY" value="AWY">
+      </div>
+      <div class="field">
+        <label>Color</label>
+        <input type="color" id="inp-away-color" value="#1D428A">
+      </div>
+    </div>
+    <div class="field">
+      <label>Full Name</label>
+      <input type="text" id="inp-away-name" placeholder="Away Team" value="Away Team">
+    </div>
+    <button class="btn-gray btn-full btn-sm" onclick="applyTeamSetup()">Apply Team Setup</button>
+    <div style="margin-top:8px;">
+      <label>Team Logo (transparent PNG)</label>
+      <div class="logo-upload-area" id="away-logo-drop">
+        <input type="file" id="inp-away-logo" accept="image/png,image/webp,image/gif,image/svg+xml" onchange="handleLogoUpload('away',this)">
+        <div class="logo-preview-wrap">
+          <div class="logo-thumb-bg" id="away-logo-thumb-bg" style="background:#1D428A;">
+            <img id="away-logo-thumb" src="" style="display:none;">
+          </div>
+          <span class="logo-upload-label" id="away-logo-label">Click or drag to upload<br><span style="color:rgba(255,255,255,0.25)">PNG with transparency recommended</span></span>
+        </div>
+      </div>
+      <button class="btn-red btn-full btn-sm" onclick="clearLogo('away')" id="away-logo-clear" style="display:none;">✕ Remove Logo</button>
+    </div>
+
+    <div class="sep"></div>
+    <div class="section-header sh-green">🏀 Scoring</div>
+    <div class="score-display" id="ctrl-away-score">0</div>
+    <div class="score-row">
+      <button class="btn-big btn-green" onclick="addScore('away',1)">+1</button>
+      <button class="btn-big btn-green" onclick="addScore('away',2)">+2</button>
+      <button class="btn-big btn-green" onclick="addScore('away',3)">+3</button>
+      <button class="btn-big btn-red"   onclick="addScore('away',-1)">−1</button>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Set Score Directly</label>
+        <input type="number" id="inp-away-score" min="0" value="0">
+      </div>
+      <button class="btn-gray btn-sm" style="margin-bottom:0;flex-shrink:0" onclick="setDirectScore('away')">Set</button>
+    </div>
+
+    <div class="sep"></div>
+    <div class="section-header sh-amber">⚠️ Fouls</div>
+    <div class="foul-display" id="ctrl-away-fouls">0</div>
+    <div class="score-row">
+      <button class="btn-big btn-amber" onclick="addFoul('away',1)">+1</button>
+      <button class="btn-big btn-red"   onclick="addFoul('away',-1)">−1</button>
+      <button class="btn-big btn-gray"  onclick="resetFouls('away')">RST</button>
+      <button class="btn-big btn-amber" onclick="toggleBonus('away')">BONUS</button>
+    </div>
+    <div id="away-bonus-status" style="font-size:11px;color:var(--muted);margin-top:3px;">No bonus</div>
+
+    <div class="sep"></div>
+    <div class="section-header sh-purple">⏱ Timeouts</div>
+    <div class="timeout-display" id="ctrl-away-timeouts"></div>
+    <div class="score-row">
+      <button class="btn-big btn-purple" onclick="useTimeout('away')"    style="grid-column:span 2;">Use TO</button>
+      <button class="btn-big btn-gray"   onclick="restoreTimeout('away')" style="grid-column:span 2;">Restore</button>
+    </div>
+  </div>
+
+  <!-- ═══ VISIBILITY TOGGLES (full width) ═══ -->
+  <div id="visibility-panel">
+    <div class="section-header sh-teal">👁 Overlay Visibility — Toggle Elements On/Off</div>
+    <div class="toggle-grid" id="toggle-grid">
+      <!-- Populated by JS -->
+    </div>
+  </div>
+
+</div>
+
+<!-- Reset Footer -->
+<div id="reset-section">
+  <span>⚠️ Destructive actions — use with caution</span>
+  <button class="btn-purple btn-sm" onclick="resetTimeouts()">Reset All Timeouts</button>
+  <button class="btn-amber  btn-sm" onclick="resetAllFouls()">Reset All Fouls</button>
+  <button class="btn-red"           onclick="fullReset()">🔄 Full Game Reset</button>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  SCOREBUG CONTROL PANEL
+//
+//  When served via node server.js  → writes go to /api/* (HTTP)
+//  When opened as file://           → writes go to localStorage
+//
+//  In both modes the UI updates immediately (optimistic) and the
+//  overlay receives the change via SSE or BroadcastChannel.
+// ══════════════════════════════════════════════════════════════
+
+const DEFAULT_STATE = {
+  homeAbbr:"HOM", homeName:"Home Team", homeScore:0,
+  homeColor:"#C8102E", homeTimeouts:7, homeFouls:0,
+  homeBonus:false, homeDoubleBonus:false,
+  awayAbbr:"AWY", awayName:"Away Team", awayScore:0,
+  awayColor:"#1D428A", awayTimeouts:7, awayFouls:0,
+  awayBonus:false, awayDoubleBonus:false,
+  quarter:1, gameClock:"10:00", shotClock:24,
+  clockRunning:false, possession:"home", period:"Q1"
+};
+const DEFAULT_LOGOS = { homeLogoData:null, awayLogoData:null };
+const DEFAULT_DISPLAY = {
+  showShotClock:true, showTimeouts:true, showFouls:true,
+  showTeamName:true, showTeamLogo:true, showPossession:true, showPeriod:true
+};
+const TOGGLE_META = [
+  { key:'showTeamLogo',   icon:'🎨', label:'Team Logo',    desc:'Color swatch / logo block' },
+  { key:'showTeamName',   icon:'📝', label:'Team Name',    desc:'Subtitle below abbreviation' },
+  { key:'showTimeouts',   icon:'⏱',  label:'Timeouts',     desc:'Timeout pip indicators' },
+  { key:'showFouls',      icon:'⚠️',  label:'Fouls',        desc:'Foul count & bonus badges' },
+  { key:'showShotClock',  icon:'🔢', label:'Shot Clock',   desc:'Shot clock display' },
+  { key:'showPossession', icon:'🏹', label:'Possession',   desc:'Ball possession indicator' },
+  { key:'showPeriod',     icon:'📋', label:'Period Label', desc:'Q1/Q2/Q3/Q4/OT label' },
+];
+
+// ── Detect server mode ──
+const USE_SERVER = (location.protocol === 'http:' || location.protocol === 'https:');
+
+// ── In-memory state cache (always up-to-date; also written to localStorage) ──
+let _state   = { ...DEFAULT_STATE };
+let _logos   = { ...DEFAULT_LOGOS };
+let _display = { ...DEFAULT_DISPLAY };
+
+// ── BroadcastChannel (file:// mode: notify overlay in same browser) ──
+let bc = null;
+try { bc = new BroadcastChannel('scorebug_channel'); } catch(e) {}
+
+// ── localStorage helpers ──
+function lsGetState()   { try { const r=localStorage.getItem("scorebug");         return r?{...DEFAULT_STATE,  ...JSON.parse(r)}:{...DEFAULT_STATE};   } catch(e){ return {...DEFAULT_STATE}; } }
+function lsGetLogos()   { try { const r=localStorage.getItem("scorebug_logos");   return r?{...DEFAULT_LOGOS,  ...JSON.parse(r)}:{...DEFAULT_LOGOS};   } catch(e){ return {...DEFAULT_LOGOS}; } }
+function lsGetDisplay() { try { const r=localStorage.getItem("scorebug_display"); return r?{...DEFAULT_DISPLAY,...JSON.parse(r)}:{...DEFAULT_DISPLAY}; } catch(e){ return {...DEFAULT_DISPLAY}; } }
+
+function lsSaveState(s)   { try { localStorage.setItem("scorebug",         JSON.stringify(s)); } catch(e){} }
+function lsSaveLogos(l)   { try { localStorage.setItem("scorebug_logos",   JSON.stringify(l)); } catch(e){} }
+function lsSaveDisplay(d) { try { localStorage.setItem("scorebug_display", JSON.stringify(d)); } catch(e){} }
+
+// ── API write helpers (debounced to handle rapid calls) ──
+// Multiple setState calls within the same JS task are batched into one POST.
+let _pendingStatePatch   = null;
+let _pendingLogosPatch   = null;
+let _pendingDisplayPatch = null;
+let _apiFlushScheduled   = false;
+
+function _scheduleApiFlush() {
+  if (_apiFlushScheduled) return;
+  _apiFlushScheduled = true;
+  // Use MessageChannel (faster than setTimeout(0)) for near-immediate flush
+  const mc = new MessageChannel();
+  mc.port1.onmessage = _doApiFlush;
+  mc.port2.postMessage(null);
+}
+
+async function _doApiFlush() {
+  _apiFlushScheduled = false;
+
+  const statePatch   = _pendingStatePatch;
+  const logosPatch   = _pendingLogosPatch;
+  const displayPatch = _pendingDisplayPatch;
+  _pendingStatePatch   = null;
+  _pendingLogosPatch   = null;
+  _pendingDisplayPatch = null;
+
+  const headers = { 'Content-Type': 'application/json' };
+  try {
+    if (statePatch)   await fetch('/api/state',   { method:'POST', headers, body:JSON.stringify(statePatch)   });
+    if (logosPatch)   await fetch('/api/logos',   { method:'POST', headers, body:JSON.stringify(logosPatch)   });
+    if (displayPatch) await fetch('/api/display', { method:'POST', headers, body:JSON.stringify(displayPatch) });
+  } catch(e) {
+    // Server unreachable — silently continue in localStorage-only mode
+  }
+}
+
+// ── SSE subscription (server mode) ──
+// The control panel listens to SSE so it reflects updates from the OCR API
+// even while the operator is using the panel.
+if (USE_SERVER) {
+  function connectSSE() {
+    const es = new EventSource('/api/events');
+    es.addEventListener('state', (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        let changed = false;
+        if (payload.state)   { _state   = { ...DEFAULT_STATE,   ...payload.state };   changed = true; }
+        if (payload.logos)   { _logos   = { ...DEFAULT_LOGOS,   ...payload.logos };   changed = true; }
+        if (payload.display) { _display = { ...DEFAULT_DISPLAY, ...payload.display }; changed = true; }
+        if (changed) {
+          lsSaveState(_state);   // keep localStorage in sync as backup
+          lsSaveLogos(_logos);
+          lsSaveDisplay(_display);
+          updateUI(_state, _logos, _display);
+          updateToggleUI(_display);
+        }
+      } catch(_) {}
+    });
+    es.onerror = () => { /* auto-reconnects */ };
+  }
+  connectSSE();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  Core state mutators
+//  Always: update cache → save localStorage → POST API (if server)
+// ═══════════════════════════════════════════════════════════
+
+function setState(updates) {
+  _state = { ..._state, ...updates };
+  lsSaveState(_state);
+  if (bc) bc.postMessage('update');
+  if (USE_SERVER) {
+    _pendingStatePatch = Object.assign(_pendingStatePatch || {}, updates);
+    _scheduleApiFlush();
+  }
+  updateUI(_state, _logos, _display);
+}
+
+function setLogos(updates) {
+  _logos = { ..._logos, ...updates };
+  lsSaveLogos(_logos);
+  if (bc) bc.postMessage('update');
+  if (USE_SERVER) {
+    _pendingLogosPatch = Object.assign(_pendingLogosPatch || {}, updates);
+    _scheduleApiFlush();
+  }
+}
+
+function setDisplay(updates) {
+  _display = { ..._display, ...updates };
+  lsSaveDisplay(_display);
+  if (bc) bc.postMessage('update');
+  if (USE_SERVER) {
+    _pendingDisplayPatch = Object.assign(_pendingDisplayPatch || {}, updates);
+    _scheduleApiFlush();
+  }
+  updateToggleUI(_display);
+}
+
+// ── Convenience readers (always use in-memory cache) ──
+function getState()   { return _state; }
+function getLogos()   { return _logos; }
+function getDisplay() { return _display; }
+
+// ─────────────────────────────────────────────────────────
+//  Score
+// ─────────────────────────────────────────────────────────
+let scoreHistory = [];
+const MAX_HISTORY = 10;
+
+function addScore(team, delta) {
+  const key = team==='home' ? 'homeScore' : 'awayScore';
+  const oldScore = _state[key];
+  const newScore = Math.max(0, oldScore + delta);
+  scoreHistory.push({ team, key, oldScore });
+  if (scoreHistory.length > MAX_HISTORY) scoreHistory.shift();
+  setState({ [key]: newScore });
+  addLog(`${team==='home'?_state.homeAbbr:_state.awayAbbr}: ${oldScore} → ${newScore} (${delta>0?'+':''}${delta})`);
+}
+function setDirectScore(team) {
+  const inp = document.getElementById('inp-'+team+'-score');
+  const val = Math.max(0, parseInt(inp.value)||0);
+  const key = team==='home' ? 'homeScore' : 'awayScore';
+  scoreHistory.push({ team, key, oldScore: _state[key] });
+  if (scoreHistory.length > MAX_HISTORY) scoreHistory.shift();
+  setState({ [key]: val });
+  addLog(`${team==='home'?_state.homeAbbr:_state.awayAbbr}: set to ${val}`);
+}
+function undoLastScore() {
+  if (!scoreHistory.length) return;
+  const last = scoreHistory.pop();
+  setState({ [last.key]: last.oldScore });
+  addLog(`↩ Undid ${last.team} score → ${last.oldScore}`);
+}
+
+// ─────────────────────────────────────────────────────────
+//  Fouls
+// ─────────────────────────────────────────────────────────
+function addFoul(team, delta) {
+  const fKey  = team==='home' ? 'homeFouls'       : 'awayFouls';
+  const bKey  = team==='home' ? 'homeBonus'        : 'awayBonus';
+  const dbKey = team==='home' ? 'homeDoubleBonus'  : 'awayDoubleBonus';
+  const n = Math.max(0, _state[fKey] + delta);
+  setState({ [fKey]:n, [bKey]:n>=7, [dbKey]:n>=10 });
+}
+function resetFouls(team) {
+  const fKey  = team==='home' ? 'homeFouls'       : 'awayFouls';
+  const bKey  = team==='home' ? 'homeBonus'        : 'awayBonus';
+  const dbKey = team==='home' ? 'homeDoubleBonus'  : 'awayDoubleBonus';
+  setState({ [fKey]:0, [bKey]:false, [dbKey]:false });
+}
+function resetAllFouls() {
+  setState({ homeFouls:0,homeBonus:false,homeDoubleBonus:false, awayFouls:0,awayBonus:false,awayDoubleBonus:false });
+}
+function toggleBonus(team) {
+  const bKey  = team==='home' ? 'homeBonus'       : 'awayBonus';
+  const dbKey = team==='home' ? 'homeDoubleBonus' : 'awayDoubleBonus';
+  if (_state[dbKey])      setState({ [bKey]:false, [dbKey]:false });
+  else if (_state[bKey])  setState({ [bKey]:true,  [dbKey]:true  });
+  else                    setState({ [bKey]:true,  [dbKey]:false });
+}
+
+// ─────────────────────────────────────────────────────────
+//  Timeouts
+// ─────────────────────────────────────────────────────────
+function useTimeout(team)     { const k=team==='home'?'homeTimeouts':'awayTimeouts'; if(_state[k]>0) setState({[k]:_state[k]-1}); }
+function restoreTimeout(team) { const k=team==='home'?'homeTimeouts':'awayTimeouts'; if(_state[k]<7) setState({[k]:_state[k]+1}); }
+function resetTimeouts()      { setState({homeTimeouts:7,awayTimeouts:7}); }
+
+// ─────────────────────────────────────────────────────────
+//  Team setup
+// ─────────────────────────────────────────────────────────
+function applyTeamSetup() {
+  setState({
+    homeAbbr:  document.getElementById('inp-home-abbr').value.toUpperCase().slice(0,3)||'HOM',
+    homeName:  document.getElementById('inp-home-name').value||'Home Team',
+    homeColor: document.getElementById('inp-home-color').value,
+    awayAbbr:  document.getElementById('inp-away-abbr').value.toUpperCase().slice(0,3)||'AWY',
+    awayName:  document.getElementById('inp-away-name').value||'Away Team',
+    awayColor: document.getElementById('inp-away-color').value,
+  });
+  document.getElementById('home-logo-thumb-bg').style.background = document.getElementById('inp-home-color').value;
+  document.getElementById('away-logo-thumb-bg').style.background = document.getElementById('inp-away-color').value;
+}
+
+// ─────────────────────────────────────────────────────────
+//  Logo upload
+// ─────────────────────────────────────────────────────────
+function handleLogoUpload(team, input) {
+  if (!input.files||!input.files[0]) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const key = team==='home'?'homeLogoData':'awayLogoData';
+    setLogos({ [key]: e.target.result });
+    updateLogoThumb(team, e.target.result);
+  };
+  reader.readAsDataURL(input.files[0]);
+}
+function clearLogo(team) {
+  setLogos({ [team==='home'?'homeLogoData':'awayLogoData']: null });
+  updateLogoThumb(team, null);
+  document.getElementById('inp-'+team+'-logo').value='';
+}
+function updateLogoThumb(team, dataUrl) {
+  const thumb   = document.getElementById(team+'-logo-thumb');
+  const label   = document.getElementById(team+'-logo-label');
+  const clearBtn= document.getElementById(team+'-logo-clear');
+  if (dataUrl) {
+    thumb.src=dataUrl; thumb.style.display='block';
+    label.innerHTML='<span style="color:rgba(255,255,255,0.7);font-weight:600;">Logo loaded ✓</span><br><span style="color:rgba(255,255,255,0.25)">Click to replace</span>';
+    clearBtn.style.display='block';
+  } else {
+    thumb.src=''; thumb.style.display='none';
+    label.innerHTML='Click or drag to upload<br><span style="color:rgba(255,255,255,0.25)">PNG with transparency recommended</span>';
+    clearBtn.style.display='none';
+  }
+}
+
+// ─────────────────────────────────────────────────────────
+//  Clocks
+// ─────────────────────────────────────────────────────────
+let clockInterval     = null;
+let shotClockInterval = null;
+
+function toggleClock() { _state.clockRunning ? stopClock() : startClock(); }
+
+function startClock() {
+  if (clockInterval) return;
+  setState({ clockRunning:true });
+  clockInterval = setInterval(() => {
+    const parts = String(_state.gameClock||'0:00').split(':');
+    let total = (parseInt(parts[0])||0)*60 + (parseInt(parts[1])||0);
+    if (total <= 0) { stopClock(); return; }
+    total--;
+    setState({ gameClock: `${Math.floor(total/60)}:${(total%60).toString().padStart(2,'0')}` });
+  }, 1000);
+}
+
+function stopClock() {
+  clearInterval(clockInterval);
+  clockInterval = null;
+  setState({ clockRunning: false });
+  // Manually sync the toggle button since setState may be async via API
+  document.getElementById('clock-toggle-btn').textContent = '▶ START';
+}
+
+function setClock() {
+  const val = document.getElementById('inp-clock').value.trim();
+  if (!/^\d{1,2}:\d{2}$/.test(val)) {
+    document.getElementById('inp-clock').style.borderColor = 'var(--red)';
+    setTimeout(() => document.getElementById('inp-clock').style.borderColor = '', 1200);
+    return;
+  }
+  stopClock();
+  setState({ gameClock: val });
+}
+
+function toggleShotClock() {
+  if (shotClockInterval) {
+    clearInterval(shotClockInterval); shotClockInterval=null;
+    document.getElementById('shot-toggle-btn').textContent='▶ START';
+  } else {
+    document.getElementById('shot-toggle-btn').textContent='⏸ PAUSE';
+    shotClockInterval = setInterval(() => {
+      if (_state.shotClock<=0) { clearInterval(shotClockInterval); shotClockInterval=null; document.getElementById('shot-toggle-btn').textContent='▶ START'; return; }
+      setState({ shotClock: _state.shotClock-1 });
+    }, 1000);
+  }
+}
+function resetShotClock(val) {
+  clearInterval(shotClockInterval); shotClockInterval=null;
+  document.getElementById('shot-toggle-btn').textContent='▶ START';
+  setState({ shotClock: val });
+}
+
+// ─────────────────────────────────────────────────────────
+//  Period
+// ─────────────────────────────────────────────────────────
+function setPeriod(label, q) {
+  stopClock();
+  clearInterval(shotClockInterval); shotClockInterval=null;
+  document.getElementById('shot-toggle-btn').textContent='▶ START';
+  setState({ period:label, quarter:q, gameClock:'10:00', shotClock:24, clockRunning:false });
+}
+function nextPeriod() {
+  const periods=['Q1','Q2','Q3','Q4','OT','2OT'], qs=[1,2,3,4,5,6];
+  const idx=periods.indexOf(_state.period);
+  const next=Math.min(idx+1, periods.length-1);
+  setPeriod(periods[next], qs[next]);
+}
+function halftime() {
+  stopClock();
+  setState({ homeFouls:0,homeBonus:false,homeDoubleBonus:false, awayFouls:0,awayBonus:false,awayDoubleBonus:false, homeTimeouts:5,awayTimeouts:5, period:'Q3',quarter:3, gameClock:'10:00',shotClock:24,clockRunning:false });
+  addLog('Halftime — fouls reset, timeouts adjusted for 2nd half');
+}
+function setPossession(who) { setState({ possession: who }); }
+
+// ─────────────────────────────────────────────────────────
+//  Full reset
+// ─────────────────────────────────────────────────────────
+async function fullReset() {
+  if (!confirm('⚠️ Reset entire game to default? This cannot be undone.')) return;
+  stopClock();
+  clearInterval(shotClockInterval); shotClockInterval=null;
+  document.getElementById('shot-toggle-btn').textContent='▶ START';
+  scoreHistory=[];
+
+  if (USE_SERVER) {
+    try { await fetch('/api/reset', { method:'POST' }); } catch(e) {}
+  }
+
+  _state = { ...DEFAULT_STATE };
+  _logos = { ...DEFAULT_LOGOS };
+  lsSaveState(_state);
+  lsSaveLogos(_logos);
+  if (bc) bc.postMessage('update');
+
+  updateLogoThumb('home',null); updateLogoThumb('away',null);
+  document.getElementById('inp-home-logo').value='';
+  document.getElementById('inp-away-logo').value='';
+  document.getElementById('inp-home-color').value=DEFAULT_STATE.homeColor;
+  document.getElementById('inp-away-color').value=DEFAULT_STATE.awayColor;
+  document.getElementById('inp-home-score').value=0;
+  document.getElementById('inp-away-score').value=0;
+  document.getElementById('inp-clock').value='10:00';
+  document.getElementById('undo-log').innerHTML='<p style="color:var(--muted);text-align:center;">No history</p>';
+  updateUI(_state, _logos, _display);
+  addLog('🔄 Full game reset');
+}
+
+// ─────────────────────────────────────────────────────────
+//  Toggle UI
+// ─────────────────────────────────────────────────────────
+function handleToggle(key, value) { setDisplay({ [key]: value }); }
+
+function buildToggleUI() {
+  const grid = document.getElementById('toggle-grid');
+  grid.innerHTML = '';
+  const d = _display;
+  TOGGLE_META.forEach(({ key, icon, label, desc }) => {
+    const item = document.createElement('div');
+    item.className = 'toggle-item' + (d[key] ? ' active' : '');
+    item.dataset.key = key;
+    item.innerHTML = `
+      <div class="toggle-label">
+        <span>${icon} ${label}</span>
+        <span>${desc}</span>
+      </div>
+      <label class="toggle-switch" onclick="event.stopPropagation()">
+        <input type="checkbox" id="tog-${key}" ${d[key] ? 'checked' : ''} onchange="handleToggle('${key}', this.checked)">
+        <div class="toggle-track"></div>
+      </label>`;
+    item.addEventListener('click', (e) => {
+      if (e.target.closest('.toggle-switch')) return;
+      const cb = item.querySelector('input[type=checkbox]');
+      cb.checked = !cb.checked;
+      handleToggle(key, cb.checked);
+    });
+    grid.appendChild(item);
+  });
+}
+
+function updateToggleUI(d) {
+  TOGGLE_META.forEach(({ key }) => {
+    const item = document.querySelector(`.toggle-item[data-key="${key}"]`);
+    const cb   = document.getElementById('tog-' + key);
+    if (item) item.classList.toggle('active', d[key]);
+    if (cb)   cb.checked = d[key];
+  });
+}
+
+// ─────────────────────────────────────────────────────────
+//  Full UI update
+// ─────────────────────────────────────────────────────────
+function buildToPips(id, count) {
+  const el=document.getElementById(id); el.innerHTML='';
+  for(let i=0;i<7;i++){ const d=document.createElement('div'); d.className='to-pip'+(i<count?' active':''); el.appendChild(d); }
+}
+
+const _miniLogoCache = {};
+function updateMiniSwatch(elId, color, logoData) {
+  const el=document.getElementById(elId);
+  el.style.background=color;
+  if (logoData !== _miniLogoCache[elId]) {
+    _miniLogoCache[elId] = logoData;
+    const old=el.querySelector('.mini-logo');
+    if(old) old.remove();
+    if(logoData){ const img=document.createElement('img'); img.className='mini-logo'; img.src=logoData; el.appendChild(img); }
+  }
+}
+
+function updateUI(state, logos, display) {
+  logos   = logos   || _logos;
+  display = display || _display;
+
+  document.getElementById('ctrl-home-score').textContent = state.homeScore;
+  document.getElementById('ctrl-away-score').textContent = state.awayScore;
+  document.getElementById('ctrl-home-fouls').textContent = state.homeFouls;
+  document.getElementById('ctrl-away-fouls').textContent = state.awayFouls;
+
+  document.getElementById('home-bonus-status').textContent = state.homeDoubleBonus?'🔴 Double Bonus':state.homeBonus?'🟡 Bonus':'No bonus';
+  document.getElementById('away-bonus-status').textContent = state.awayDoubleBonus?'🔴 Double Bonus':state.awayBonus?'🟡 Bonus':'No bonus';
+
+  buildToPips('ctrl-home-timeouts', state.homeTimeouts);
+  buildToPips('ctrl-away-timeouts', state.awayTimeouts);
+
+  document.getElementById('ctrl-clock').textContent       = state.gameClock;
+  document.getElementById('ctrl-shot-clock').textContent  = state.shotClock;
+  document.getElementById('clock-toggle-btn').textContent = state.clockRunning ? '⏸ PAUSE' : '▶ START';
+
+  document.querySelectorAll('.period-btn').forEach(btn => {
+    const match = btn.textContent.trim() === String(state.period).trim();
+    btn.classList.toggle('btn-blue', match);
+    btn.classList.toggle('btn-gray', !match);
+  });
+
+  document.getElementById('poss-home-btn').classList.toggle('active-poss', state.possession==='home');
+  document.getElementById('poss-away-btn').classList.toggle('active-poss', state.possession==='away');
+  document.getElementById('poss-none-btn').classList.toggle('active-poss', state.possession==='none');
+
+  document.getElementById('prev-home-abbr').textContent  = state.homeAbbr;
+  document.getElementById('prev-home-name').textContent  = state.homeName;
+  document.getElementById('prev-home-score').textContent = state.homeScore;
+  updateMiniSwatch('prev-home-swatch', state.homeColor, logos.homeLogoData);
+  document.getElementById('prev-away-abbr').textContent  = state.awayAbbr;
+  document.getElementById('prev-away-name').textContent  = state.awayName;
+  document.getElementById('prev-away-score').textContent = state.awayScore;
+  updateMiniSwatch('prev-away-swatch', state.awayColor, logos.awayLogoData);
+  document.getElementById('prev-period').textContent = state.period;
+  document.getElementById('prev-clock').textContent  = state.gameClock;
+  document.getElementById('prev-sc').textContent     = state.shotClock;
+  document.getElementById('home-logo-thumb-bg').style.background = state.homeColor;
+  document.getElementById('away-logo-thumb-bg').style.background = state.awayColor;
+
+  const ae = document.activeElement;
+  if (ae!==document.getElementById('inp-home-abbr')) document.getElementById('inp-home-abbr').value=state.homeAbbr;
+  if (ae!==document.getElementById('inp-home-name')) document.getElementById('inp-home-name').value=state.homeName;
+  if (ae!==document.getElementById('inp-away-abbr')) document.getElementById('inp-away-abbr').value=state.awayAbbr;
+  if (ae!==document.getElementById('inp-away-name')) document.getElementById('inp-away-name').value=state.awayName;
+}
+
+// ─────────────────────────────────────────────────────────
+//  Log
+// ─────────────────────────────────────────────────────────
+function addLog(msg) {
+  const log=document.getElementById('undo-log');
+  const p=document.createElement('p');
+  const time=new Date().toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  p.textContent=`${time} ${msg}`;
+  if (log.firstChild&&log.firstChild.textContent==='No history') log.innerHTML='';
+  log.insertBefore(p,log.firstChild);
+  while(log.children.length>8) log.removeChild(log.lastChild);
+}
+
+// ─────────────────────────────────────────────────────────
+//  Keyboard shortcuts
+// ─────────────────────────────────────────────────────────
+document.addEventListener('keydown', (e) => {
+  if (['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+  switch(e.key) {
+    case ' ': e.preventDefault(); toggleClock(); break;
+    case 'h': addScore('home',2); break;
+    case 'a': addScore('away',2); break;
+    case 'H': addScore('home',3); break;
+    case 'A': addScore('away',3); break;
+    case 'z': case 'Z': undoLastScore(); break;
+  }
+});
+
+// ─────────────────────────────────────────────────────────
+//  Drag & drop logos
+// ─────────────────────────────────────────────────────────
+['home','away'].forEach(team => {
+  const drop = document.getElementById(team+'-logo-drop');
+  drop.addEventListener('dragover',  (e)=>{ e.preventDefault(); drop.style.borderColor='rgba(255,255,255,0.5)'; });
+  drop.addEventListener('dragleave', ()=>{ drop.style.borderColor=''; });
+  drop.addEventListener('drop', (e)=>{
+    e.preventDefault(); drop.style.borderColor='';
+    const f=e.dataTransfer.files[0];
+    if(!f||!f.type.startsWith('image/')) return;
+    const r=new FileReader();
+    r.onload=(ev)=>{ const k=team==='home'?'homeLogoData':'awayLogoData'; setLogos({[k]:ev.target.result}); updateLogoThumb(team,ev.target.result); };
+    r.readAsDataURL(f);
+  });
+});
+
+// ─────────────────────────────────────────────────────────
+//  Connection status badge in header
+// ─────────────────────────────────────────────────────────
+function updateStatusBadge() {
+  const el = document.getElementById('header-status');
+  if (!el) return;
+  if (USE_SERVER) {
+    el.textContent = '🟢 Server mode — API active on :3000';
+    el.style.color = 'var(--teal)';
+  } else {
+    el.textContent = '🟡 File mode — localStorage only';
+    el.style.color = 'var(--amber)';
+  }
+}
+
+// ─────────────────────────────────────────────────────────
+//  Init
+// ─────────────────────────────────────────────────────────
+_state   = lsGetState();
+_logos   = lsGetLogos();
+_display = lsGetDisplay();
+
+updateUI(_state, _logos, _display);
+document.getElementById('inp-home-color').value = _state.homeColor;
+document.getElementById('inp-away-color').value = _state.awayColor;
+if (_logos.homeLogoData) updateLogoThumb('home', _logos.homeLogoData);
+if (_logos.awayLogoData) updateLogoThumb('away', _logos.awayLogoData);
+buildToggleUI();
+updateStatusBadge();
+
+// If in server mode, fetch a fresh snapshot immediately to sync with any
+// state changes that happened while this tab was closed
+if (USE_SERVER) {
+  fetch('/api/state').then(r=>r.json()).then(data => {
+    if (data.state)   { _state   = { ...DEFAULT_STATE,   ...data.state };   lsSaveState(_state); }
+    if (data.logos)   { _logos   = { ...DEFAULT_LOGOS,   ...data.logos };   lsSaveLogos(_logos); }
+    if (data.display) { _display = { ...DEFAULT_DISPLAY, ...data.display }; lsSaveDisplay(_display); }
+    updateUI(_state, _logos, _display);
+    updateToggleUI(_display);
+    document.getElementById('inp-home-color').value = _state.homeColor;
+    document.getElementById('inp-away-color').value = _state.awayColor;
+    if (_logos.homeLogoData) updateLogoThumb('home', _logos.homeLogoData);
+    if (_logos.awayLogoData) updateLogoThumb('away', _logos.awayLogoData);
+  }).catch(()=>{});
+}
+</script>
+</body>
+</html>
