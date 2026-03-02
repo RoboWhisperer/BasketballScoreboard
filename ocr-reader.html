@@ -1,0 +1,1975 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scorebug OCR Reader</title>
+<style>
+/* ═══════════════════════════════════════════════════════════
+   SCOREBUG OCR — Industrial / Utilitarian Aesthetic
+   Inspired by broadcast control rooms and scoreboard hardware
+   Font: JetBrains Mono + Barlow Condensed
+═══════════════════════════════════════════════════════════ */
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap');
+
+:root {
+  --bg0:       #0a0b0d;
+  --bg1:       #10131a;
+  --bg2:       #181d27;
+  --bg3:       #222838;
+  --border:    #2a3347;
+  --border2:   #3a4a66;
+  --text:      #d8e0ef;
+  --muted:     #5a6888;
+  --accent:    #00d4ff;
+  --accent2:   #ff6b2b;
+  --green:     #39ff7a;
+  --red:       #ff3b5c;
+  --yellow:    #ffd234;
+  --purple:    #b06aff;
+
+  /* Zone colors per field */
+  --z-home-score:  #ff6b2b;
+  --z-away-score:  #00d4ff;
+  --z-clock:       #39ff7a;
+  --z-shot-clock:  #ffd234;
+  --z-period:      #b06aff;
+  --z-home-fouls:  #ff3b5c;
+  --z-away-fouls:  #ff9040;
+  --z-home-to:     #ff6b9d;
+  --z-away-to:     #a0c4ff;
+  --z-possession:  #7affd4;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg0);
+  color: var(--text);
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 14px;
+  height: 100vh;
+  overflow: hidden;
+  display: grid;
+  grid-template-rows: 48px 1fr;
+  grid-template-columns: 1fr 340px;
+  gap: 0;
+}
+
+/* ── Header ── */
+#header {
+  grid-column: 1 / -1;
+  background: var(--bg1);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 20px;
+}
+#header h1 {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 900;
+  font-size: 18px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--accent);
+  white-space: nowrap;
+}
+#header h1 span { color: var(--text); }
+
+.hdr-sep { flex: 1; }
+
+#status-bar {
+  display: flex; gap: 12px; align-items: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+}
+.status-pill {
+  display: flex; align-items: center; gap: 5px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+.status-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--muted);
+  transition: background 0.3s;
+}
+.status-dot.green  { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.status-dot.red    { background: var(--red);   box-shadow: 0 0 8px var(--red); }
+.status-dot.yellow { background: var(--yellow);box-shadow: 0 0 8px var(--yellow); }
+
+/* ── Main canvas area ── */
+#canvas-area {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: crosshair;
+}
+
+#video-el {
+  position: absolute;
+  max-width: 100%; max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  display: none;
+}
+#overlay-canvas {
+  position: absolute;
+  top: 0; left: 0;
+  pointer-events: none;
+}
+#interact-canvas {
+  position: absolute;
+  top: 0; left: 0;
+  cursor: crosshair;
+}
+
+#no-feed {
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  color: var(--muted); font-size: 16px; font-weight: 600; letter-spacing: 1px;
+  pointer-events: none;
+}
+#no-feed svg { opacity: 0.2; }
+#no-feed p { text-transform: uppercase; letter-spacing: 2px; font-size: 12px; }
+
+/* ── Right Panel ── */
+#panel {
+  background: var(--bg1);
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Tabs ── */
+#tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.tab {
+  flex: 1; padding: 10px 4px;
+  text-align: center;
+  font-size: 11px; font-weight: 700; letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: all 0.15s;
+  user-select: none;
+}
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab:hover:not(.active) { color: var(--text); }
+
+.tab-content { display: none; flex: 1; overflow-y: auto; overflow-x: hidden; }
+.tab-content.active { display: flex; flex-direction: column; }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* ── Section headers ── */
+.section {
+  border-bottom: 1px solid var(--border);
+  padding: 12px 14px;
+}
+.section-title {
+  font-size: 10px; font-weight: 700; letter-spacing: 2px;
+  text-transform: uppercase; color: var(--muted);
+  margin-bottom: 10px;
+}
+
+/* ── Buttons ── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 5px;
+  font-family: 'Barlow Condensed', sans-serif;
+  font-size: 13px; font-weight: 700; letter-spacing: 1px;
+  text-transform: uppercase;
+  border: none; border-radius: 3px;
+  cursor: pointer;
+  padding: 7px 14px;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.btn-accent   { background: var(--accent);  color: #000; }
+.btn-accent:hover { filter: brightness(1.2); }
+.btn-red      { background: var(--red);     color: #fff; }
+.btn-red:hover { filter: brightness(1.2); }
+.btn-green    { background: var(--green);   color: #000; }
+.btn-green:hover { filter: brightness(1.2); }
+.btn-ghost    { background: var(--bg3); border: 1px solid var(--border); color: var(--text); }
+.btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+.btn-full { width: 100%; }
+.btn-sm   { font-size: 11px; padding: 5px 10px; }
+
+.btn-row { display: flex; gap: 6px; }
+
+/* ── Camera section ── */
+#cam-source-row {
+  display: flex; gap: 6px; align-items: center; margin-bottom: 8px;
+}
+#cam-select {
+  flex: 1;
+  background: var(--bg2); border: 1px solid var(--border);
+  color: var(--text); border-radius: 3px; padding: 6px 8px;
+  font-family: 'Barlow Condensed', sans-serif; font-size: 13px;
+  outline: none;
+}
+#cam-select:focus { border-color: var(--accent); }
+
+/* ── OCR settings ── */
+.setting-row {
+  display: flex; align-items: center; gap: 8px;
+  margin-bottom: 8px;
+}
+.setting-label {
+  font-size: 12px; color: var(--muted); font-weight: 600; letter-spacing: 0.5px;
+  width: 110px; flex-shrink: 0;
+}
+.setting-val {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px; color: var(--accent);
+  width: 30px; text-align: right; flex-shrink: 0;
+}
+input[type=range] {
+  flex: 1;
+  -webkit-appearance: none;
+  height: 3px; background: var(--bg3); border-radius: 2px; outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  background: var(--accent); border-radius: 50%; cursor: pointer;
+}
+input[type=number], input[type=text] {
+  flex: 1;
+  background: var(--bg2); border: 1px solid var(--border);
+  color: var(--text); border-radius: 3px; padding: 5px 8px;
+  font-family: 'JetBrains Mono', monospace; font-size: 12px;
+  outline: none;
+}
+input[type=number]:focus, input[type=text]:focus { border-color: var(--accent); }
+
+/* ── Zone list ── */
+#zone-list { flex: 1; overflow-y: auto; }
+.zone-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.1s;
+  cursor: pointer;
+}
+.zone-item:hover { background: var(--bg2); }
+.zone-item.selected { background: var(--bg3); }
+
+.zone-color {
+  width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0;
+}
+.zone-name {
+  flex: 1; font-size: 13px; font-weight: 700; letter-spacing: 0.5px;
+}
+.zone-reading {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px; font-weight: 700; color: var(--accent);
+  min-width: 48px; text-align: right;
+}
+.zone-conf {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; color: var(--muted);
+  min-width: 32px; text-align: right;
+}
+.zone-actions { display: flex; gap: 4px; }
+.zone-btn {
+  background: none; border: 1px solid var(--border);
+  color: var(--muted); border-radius: 2px;
+  width: 22px; height: 22px;
+  font-size: 12px; cursor: pointer; display: flex;
+  align-items: center; justify-content: center;
+  transition: all 0.1s;
+}
+.zone-btn:hover { border-color: var(--accent); color: var(--accent); }
+.zone-btn.delete:hover { border-color: var(--red); color: var(--red); }
+
+/* ── Add zone ── */
+#add-zone-panel {
+  border-top: 1px solid var(--border);
+  padding: 12px 14px;
+  background: var(--bg1);
+  flex-shrink: 0;
+}
+#add-zone-panel .section-title { margin-bottom: 8px; }
+#zone-field-select {
+  width: 100%;
+  background: var(--bg2); border: 1px solid var(--border);
+  color: var(--text); border-radius: 3px; padding: 6px 8px;
+  font-family: 'Barlow Condensed', sans-serif; font-size: 13px;
+  font-weight: 700;
+  outline: none; margin-bottom: 8px;
+}
+#zone-field-select:focus { border-color: var(--accent); }
+#add-zone-hint {
+  font-size: 11px; color: var(--muted); margin-bottom: 8px;
+  line-height: 1.5;
+}
+#drawing-mode-indicator {
+  display: none; align-items: center; gap: 8px;
+  background: rgba(0, 212, 255, 0.08);
+  border: 1px solid var(--accent);
+  border-radius: 3px; padding: 7px 10px;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.5px;
+  color: var(--accent); margin-bottom: 8px;
+  animation: pulse-border 2s infinite;
+}
+#drawing-mode-indicator.active { display: flex; }
+@keyframes pulse-border {
+  0%,100% { border-color: var(--accent); }
+  50%      { border-color: rgba(0,212,255,0.3); }
+}
+
+/* ── Live readings tab ── */
+.reading-card {
+  margin: 8px 14px;
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.reading-card-header {
+  display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
+}
+.reading-card-body {
+  padding: 8px 10px;
+  display: grid; grid-template-columns: 1fr auto;
+  align-items: center; gap: 8px;
+}
+.reading-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 24px; font-weight: 700;
+  letter-spacing: 2px;
+}
+.reading-crop {
+  width: 80px; height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: #000;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.reading-meta {
+  grid-column: 1 / -1;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; color: var(--muted);
+  display: flex; gap: 12px;
+}
+.conf-bar {
+  height: 3px; background: var(--bg3); border-radius: 2px;
+  margin-top: 4px;
+}
+.conf-fill {
+  height: 100%; border-radius: 2px;
+  transition: width 0.3s, background 0.3s;
+}
+
+/* ── API settings ── */
+.api-url-row {
+  display: flex; gap: 6px; margin-bottom: 8px;
+}
+#api-url-input {
+  flex: 1;
+  background: var(--bg2); border: 1px solid var(--border);
+  color: var(--text); border-radius: 3px; padding: 6px 8px;
+  font-family: 'JetBrains Mono', monospace; font-size: 12px;
+  outline: none;
+}
+#api-url-input:focus { border-color: var(--accent); }
+
+.api-log {
+  flex: 1; overflow-y: auto;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  padding: 8px 14px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.api-log-entry {
+  display: flex; gap: 8px;
+  padding: 2px 0;
+  border-bottom: 1px solid rgba(42,51,71,0.5);
+  opacity: 0;
+  animation: fade-in 0.2s forwards;
+}
+@keyframes fade-in { to { opacity: 1; } }
+.api-log-time { color: var(--muted); flex-shrink: 0; }
+.api-log-method { color: var(--accent); flex-shrink: 0; width: 32px; }
+.api-log-body { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.api-log-status { flex-shrink: 0; }
+.api-log-status.ok  { color: var(--green); }
+.api-log-status.err { color: var(--red); }
+
+/* ── Toggle switch ── */
+.toggle-row {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+}
+.toggle-switch {
+  position: relative; width: 36px; height: 20px; flex-shrink: 0; cursor: pointer;
+}
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+.toggle-track {
+  position: absolute; inset: 0;
+  background: var(--bg3); border: 1px solid var(--border);
+  border-radius: 10px; transition: 0.2s;
+}
+.toggle-track::after {
+  content: ''; position: absolute;
+  width: 14px; height: 14px; left: 2px; top: 2px;
+  background: var(--muted); border-radius: 50%; transition: 0.2s;
+}
+.toggle-switch input:checked + .toggle-track { background: rgba(0,212,255,0.15); border-color: var(--accent); }
+.toggle-switch input:checked + .toggle-track::after { background: var(--accent); transform: translateX(16px); }
+.toggle-label { font-size: 13px; font-weight: 600; color: var(--text); }
+
+/* ── Filter preview ── */
+#filter-preview-wrap {
+  width: 100%; aspect-ratio: 16/5;
+  background: #000; border: 1px solid var(--border);
+  border-radius: 3px; overflow: hidden; margin-bottom: 8px;
+  position: relative;
+}
+#filter-preview-canvas {
+  width: 100%; height: 100%; object-fit: contain;
+}
+.filter-label {
+  position: absolute; bottom: 4px; right: 6px;
+  font-size: 9px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase;
+}
+
+/* ── Preset zone buttons ── */
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+  margin-bottom: 8px;
+}
+.preset-btn {
+  padding: 6px 6px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.5px;
+  text-align: center; border-radius: 3px;
+  cursor: pointer; border: 1px solid var(--border);
+  background: var(--bg2); color: var(--text);
+  transition: all 0.15s;
+  text-transform: uppercase;
+}
+.preset-btn:hover { border-color: currentColor; }
+
+/* ── Smoothing indicator ── */
+.smooth-indicator {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+}
+.smooth-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--muted); flex-shrink: 0;
+}
+.smooth-dot.match { background: var(--green); }
+
+/* ── Canvas overlay styles (drawn in JS) ── */
+
+/* ── Tooltip ── */
+#tooltip {
+  position: fixed; pointer-events: none;
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 3px; padding: 4px 8px;
+  font-size: 11px; font-family: 'JetBrains Mono', monospace;
+  white-space: nowrap; z-index: 999;
+  opacity: 0; transition: opacity 0.1s;
+}
+#tooltip.visible { opacity: 1; }
+
+/* ── OCR worker status ── */
+#ocr-init-overlay {
+  position: fixed; inset: 0;
+  background: rgba(10,11,13,0.92);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 16px; z-index: 1000;
+}
+#ocr-init-overlay h2 {
+  font-size: 20px; font-weight: 900; letter-spacing: 3px; text-transform: uppercase;
+  color: var(--accent);
+}
+#ocr-init-bar-wrap {
+  width: 300px; height: 4px; background: var(--bg3); border-radius: 2px; overflow: hidden;
+}
+#ocr-init-bar {
+  height: 100%; background: var(--accent); width: 0%;
+  transition: width 0.3s; border-radius: 2px;
+}
+#ocr-init-msg {
+  font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted);
+}
+
+/* ── Scrollbar for panel ── */
+.tab-content::-webkit-scrollbar { width: 3px; }
+</style>
+</head>
+<body>
+
+<!-- OCR Loading Overlay -->
+<div id="ocr-init-overlay">
+  <h2>⬡ OCR Engine</h2>
+  <div id="ocr-init-bar-wrap"><div id="ocr-init-bar"></div></div>
+  <div id="ocr-init-msg">Loading Tesseract.js...</div>
+</div>
+
+<!-- Header -->
+<header id="header">
+  <h1>SCORE<span>BUG</span> OCR</h1>
+  <div id="status-bar">
+    <div class="status-pill">
+      <div class="status-dot" id="dot-cam"></div>
+      <span id="lbl-cam">NO CAMERA</span>
+    </div>
+    <div class="status-pill">
+      <div class="status-dot" id="dot-ocr"></div>
+      <span id="lbl-ocr">OCR IDLE</span>
+    </div>
+    <div class="status-pill">
+      <div class="status-dot" id="dot-api"></div>
+      <span id="lbl-api">API OFF</span>
+    </div>
+    <div class="status-pill">
+      <span id="lbl-fps" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted)">0 FPS</span>
+    </div>
+  </div>
+  <div class="hdr-sep"></div>
+</header>
+
+<!-- Main canvas area -->
+<main id="canvas-area">
+  <div id="no-feed">
+    <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <path d="M15 10l4.553-2.069A1 1 0 0121 8.87v6.26a1 1 0 01-1.447.9L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/>
+    </svg>
+    <p>Select camera source and click Connect</p>
+  </div>
+  <video id="video-el" autoplay playsinline muted></video>
+  <canvas id="overlay-canvas"></canvas>
+  <canvas id="interact-canvas"></canvas>
+</main>
+
+<!-- Right Panel -->
+<aside id="panel">
+  <div id="tabs">
+    <div class="tab active" data-tab="camera">CAMERA</div>
+    <div class="tab" data-tab="zones">ZONES</div>
+    <div class="tab" data-tab="live">LIVE</div>
+    <div class="tab" data-tab="settings">CONFIG</div>
+  </div>
+
+  <!-- ══ CAMERA TAB ══ -->
+  <div class="tab-content active" id="tab-camera">
+    <div class="section">
+      <div class="section-title">Video Source</div>
+      <div id="cam-source-row">
+        <select id="cam-select"><option value="">— Select camera —</option></select>
+        <button class="btn btn-accent btn-sm" onclick="connectCamera()">Connect</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-ghost btn-sm" onclick="refreshCameraList()">↻ Refresh</button>
+        <button class="btn btn-ghost btn-sm" onclick="captureStillFrame()">📷 Snapshot</button>
+        <button class="btn btn-ghost btn-sm" onclick="loadTestImage()">🖼 Load Image</button>
+      </div>
+      <input type="file" id="img-file-input" accept="image/*" style="display:none" onchange="handleImageFile(event)">
+    </div>
+
+    <div class="section">
+      <div class="section-title">Image Filters (for OCR quality)</div>
+      <div id="filter-preview-wrap">
+        <canvas id="filter-preview-canvas"></canvas>
+        <span class="filter-label">FILTERED PREVIEW</span>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Brightness</span>
+        <input type="range" id="sl-brightness" min="-100" max="100" value="0" oninput="updateFilters()">
+        <span class="setting-val" id="val-brightness">0</span>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Contrast</span>
+        <input type="range" id="sl-contrast" min="-100" max="100" value="30" oninput="updateFilters()">
+        <span class="setting-val" id="val-contrast">30</span>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Threshold</span>
+        <input type="range" id="sl-threshold" min="0" max="255" value="0" oninput="updateFilters()">
+        <span class="setting-val" id="val-threshold">0</span>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Sharpen</span>
+        <input type="range" id="sl-sharpen" min="0" max="10" value="0" step="0.5" oninput="updateFilters()">
+        <span class="setting-val" id="val-sharpen">0</span>
+      </div>
+      <div class="toggle-row">
+        <label class="toggle-switch">
+          <input type="checkbox" id="tog-invert" onchange="updateFilters()">
+          <div class="toggle-track"></div>
+        </label>
+        <span class="toggle-label">Invert (light text on dark bg)</span>
+      </div>
+      <div class="toggle-row">
+        <label class="toggle-switch">
+          <input type="checkbox" id="tog-grayscale" checked onchange="updateFilters()">
+          <div class="toggle-track"></div>
+        </label>
+        <span class="toggle-label">Grayscale</span>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">OCR Engine</div>
+      <div class="setting-row">
+        <span class="setting-label">Scan Interval</span>
+        <input type="range" id="sl-interval" min="100" max="2000" value="500" step="100" oninput="updateOCRSettings()">
+        <span class="setting-val" id="val-interval">500ms</span>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Min Confidence</span>
+        <input type="range" id="sl-confidence" min="0" max="100" value="40" oninput="updateOCRSettings()">
+        <span class="setting-val" id="val-confidence">40%</span>
+      </div>
+      <div class="setting-row">
+        <span class="setting-label">Vote Window</span>
+        <input type="range" id="sl-vote" min="1" max="10" value="3" oninput="updateOCRSettings()">
+        <span class="setting-val" id="val-vote">3</span>
+      </div>
+      <div class="toggle-row">
+        <label class="toggle-switch">
+          <input type="checkbox" id="tog-digits-only" checked onchange="updateOCRSettings()">
+          <div class="toggle-track"></div>
+        </label>
+        <span class="toggle-label">Digits only mode</span>
+      </div>
+      <div class="toggle-row">
+        <label class="toggle-switch">
+          <input type="checkbox" id="tog-clock-mode" checked onchange="updateOCRSettings()">
+          <div class="toggle-track"></div>
+        </label>
+        <span class="toggle-label">Clock mode (allow colon)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ ZONES TAB ══ -->
+  <div class="tab-content" id="tab-zones">
+    <div style="padding:12px 14px; border-bottom:1px solid var(--border); flex-shrink:0;">
+      <div class="section-title">OCR Zones</div>
+      <div class="preset-grid" id="preset-grid"></div>
+      <div class="setting-row" style="margin:0">
+        <span class="setting-label" style="font-size:11px">Scale/Pad crops</span>
+        <input type="range" id="sl-pad" min="0" max="40" value="4" oninput="updatePad()">
+        <span class="setting-val" id="val-pad">4px</span>
+      </div>
+    </div>
+
+    <div id="zone-list"></div>
+
+    <div id="add-zone-panel">
+      <div class="section-title">Add / Draw Zone</div>
+      <select id="zone-field-select">
+        <option value="homeScore"   style="color:var(--z-home-score)">Home Score</option>
+        <option value="awayScore"   style="color:var(--z-away-score)">Away Score</option>
+        <option value="gameClock"   style="color:var(--z-clock)">Game Clock</option>
+        <option value="shotClock"   style="color:var(--z-shot-clock)">Shot Clock</option>
+        <option value="period"      style="color:var(--z-period)">Period / Quarter</option>
+        <option value="homeFouls"   style="color:var(--z-home-fouls)">Home Fouls</option>
+        <option value="awayFouls"   style="color:var(--z-away-fouls)">Away Fouls</option>
+        <option value="homeTimeouts" style="color:var(--z-home-to)">Home Timeouts</option>
+        <option value="awayTimeouts" style="color:var(--z-away-to)">Away Timeouts</option>
+        <option value="possession"  style="color:var(--z-possession)">Possession</option>
+      </select>
+      <div id="add-zone-hint">Click "Draw Zone" then drag a rectangle on the camera feed over the scoreboard digits.</div>
+      <div id="drawing-mode-indicator">
+        <div class="status-dot yellow"></div>
+        DRAWING — drag to define zone
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-accent btn-sm" style="flex:1" onclick="startDrawing()">✏ Draw Zone</button>
+        <button class="btn btn-ghost btn-sm" onclick="cancelDrawing()">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ LIVE TAB ══ -->
+  <div class="tab-content" id="tab-live">
+    <div style="padding: 10px 14px; border-bottom:1px solid var(--border); flex-shrink:0; display:flex; gap:8px; align-items:center;">
+      <div class="section-title" style="margin:0; flex:1">Live Readings</div>
+      <button class="btn btn-ghost btn-sm" onclick="clearLiveLog()">Clear</button>
+    </div>
+    <div id="live-readings"></div>
+  </div>
+
+  <!-- ══ CONFIG TAB ══ -->
+  <div class="tab-content" id="tab-settings">
+    <div class="section">
+      <div class="section-title">Scoreboard API</div>
+      <div class="api-url-row">
+        <input type="text" id="api-url-input" value="http://localhost:3000/api/state" placeholder="API endpoint URL">
+      </div>
+      <div class="toggle-row">
+        <label class="toggle-switch">
+          <input type="checkbox" id="tog-api-enabled" onchange="toggleAPI()">
+          <div class="toggle-track"></div>
+        </label>
+        <span class="toggle-label">Enable API output</span>
+      </div>
+      <div class="toggle-row">
+        <label class="toggle-switch">
+          <input type="checkbox" id="tog-ocr-running" onchange="toggleOCR()">
+          <div class="toggle-track"></div>
+        </label>
+        <span class="toggle-label">Run OCR continuously</span>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-ghost btn-sm" onclick="testAPIConnection()">Test Connection</button>
+        <button class="btn btn-ghost btn-sm" onclick="pushAllManual()">Push All Now</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Field Overrides</div>
+      <div id="field-override-list" style="font-size:12px;color:var(--muted)">
+        Configure zone mappings to override specific fields.
+      </div>
+      <div style="margin-top:8px" id="manual-push-grid"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Layout Presets</div>
+      <div class="btn-row" style="margin-bottom:8px">
+        <button class="btn btn-ghost btn-sm" onclick="saveLayout()">💾 Save Layout</button>
+        <button class="btn btn-ghost btn-sm" onclick="loadLayout()">📂 Load Layout</button>
+        <button class="btn btn-red btn-sm" onclick="clearAllZones()">🗑 Clear All</button>
+      </div>
+      <input type="text" id="layout-name-input" placeholder="Layout name" style="width:100%;margin-bottom:6px;font-size:12px">
+      <div id="saved-layouts-list" style="font-size:12px;color:var(--muted)">No saved layouts.</div>
+    </div>
+
+    <div class="section" style="flex:1">
+      <div class="section-title">API Log</div>
+      <div class="api-log" id="api-log"></div>
+    </div>
+  </div>
+</aside>
+
+<div id="tooltip"></div>
+
+<!-- Tesseract.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.0.4/tesseract.min.js"></script>
+
+<script>
+'use strict';
+
+// ═══════════════════════════════════════════════════════════════
+//  SCOREBUG OCR — Main Application
+// ═══════════════════════════════════════════════════════════════
+
+// ─────────────────────────────────────────────────────────
+//  Zone field metadata
+// ─────────────────────────────────────────────────────────
+const FIELD_META = {
+  homeScore:    { label:'HOME SCORE',    color:'#ff6b2b', type:'int',   apiKey:'homeScore'    },
+  awayScore:    { label:'AWAY SCORE',    color:'#00d4ff', type:'int',   apiKey:'awayScore'    },
+  gameClock:    { label:'GAME CLOCK',    color:'#39ff7a', type:'clock', apiKey:'gameClock'    },
+  shotClock:    { label:'SHOT CLOCK',    color:'#ffd234', type:'int',   apiKey:'shotClock'    },
+  period:       { label:'PERIOD',        color:'#b06aff', type:'period',apiKey:'period'       },
+  homeFouls:    { label:'HOME FOULS',    color:'#ff3b5c', type:'int',   apiKey:'homeFouls'    },
+  awayFouls:    { label:'AWAY FOULS',    color:'#ff9040', type:'int',   apiKey:'awayFouls'    },
+  homeTimeouts: { label:'HOME TIMEOUTS', color:'#ff6b9d', type:'int',   apiKey:'homeTimeouts' },
+  awayTimeouts: { label:'AWAY TIMEOUTS', color:'#a0c4ff', type:'int',   apiKey:'awayTimeouts' },
+  possession:   { label:'POSSESSION',    color:'#7affd4', type:'text',  apiKey:'possession'   },
+};
+
+// ─────────────────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────────────────
+let zones = [];          // { id, field, x, y, w, h } — all in VIDEO-normalized coords (0-1)
+let selectedZone = null;
+let drawingMode  = false;
+let drawStart    = null;
+let drawCurrent  = null;
+let isDragging   = false;
+let isResizing   = false;
+let dragTarget   = null;
+let dragOffset   = null;
+let resizeHandle = null;
+
+let videoStream  = null;
+let videoEl      = document.getElementById('video-el');
+let videoW = 1, videoH = 1;
+let canvasW = 1, canvasH = 1;
+let canvasOffX = 0, canvasOffY = 0; // letterbox offset
+
+let ocrWorker    = null;
+let ocrRunning   = false;
+let ocrInterval  = null;
+let lastOcrTime  = 0;
+let fpsCounter   = 0;
+let lastFpsTime  = performance.now();
+
+// OCR settings
+let settings = {
+  brightness: 0, contrast: 30, threshold: 0, sharpen: 0,
+  invert: false, grayscale: true,
+  interval: 500, minConf: 40, voteWindow: 3,
+  digitsOnly: true, clockMode: true,
+  pad: 4,
+};
+
+// Per-zone reading state
+let readings = {};   // { [zoneId]: { raw, cooked, conf, history: [], cropUrl, stable } }
+
+// API settings
+let apiEnabled  = false;
+let lastPushTime = 0;
+
+// ─────────────────────────────────────────────────────────
+//  Canvas setup
+// ─────────────────────────────────────────────────────────
+const canvasArea    = document.getElementById('canvas-area');
+const overlayCanvas = document.getElementById('overlay-canvas');
+const interactCanvas= document.getElementById('interact-canvas');
+const oCtx          = overlayCanvas.getContext('2d');
+const iCtx          = interactCanvas.getContext('2d');
+
+// Off-screen canvas for OCR processing
+const procCanvas = document.createElement('canvas');
+const procCtx    = procCanvas.getContext('2d', { willReadFrequently: true });
+
+// Filter preview canvas
+const fpCanvas   = document.getElementById('filter-preview-canvas');
+const fpCtx      = fpCanvas.getContext('2d', { willReadFrequently: true });
+
+function resizeCanvases() {
+  const rect = canvasArea.getBoundingClientRect();
+  overlayCanvas.width  = interactCanvas.width  = rect.width;
+  overlayCanvas.height = interactCanvas.height = rect.height;
+  computeLetterbox();
+  drawZones();
+}
+
+function computeLetterbox() {
+  const rect = canvasArea.getBoundingClientRect();
+  if (!videoEl.videoWidth) return;
+  const vr = videoEl.videoWidth / videoEl.videoHeight;
+  const cr = rect.width / rect.height;
+  if (vr > cr) {
+    canvasW = rect.width;
+    canvasH = rect.width / vr;
+    canvasOffX = 0;
+    canvasOffY = (rect.height - canvasH) / 2;
+  } else {
+    canvasH = rect.height;
+    canvasW = rect.height * vr;
+    canvasOffX = (rect.width - canvasW) / 2;
+    canvasOffY = 0;
+  }
+}
+
+new ResizeObserver(resizeCanvases).observe(canvasArea);
+
+// ─────────────────────────────────────────────────────────
+//  Coordinate helpers
+// ─────────────────────────────────────────────────────────
+// All zones stored in normalized video coords (0–1).
+// canvasToNorm / normToCanvas convert for display.
+
+function canvasToNorm(cx, cy) {
+  return {
+    x: (cx - canvasOffX) / canvasW,
+    y: (cy - canvasOffY) / canvasH,
+  };
+}
+function normToCanvas(nx, ny) {
+  return {
+    x: canvasOffX + nx * canvasW,
+    y: canvasOffY + ny * canvasH,
+  };
+}
+function normRectToCanvas(z) {
+  return {
+    x: canvasOffX + z.x * canvasW,
+    y: canvasOffY + z.y * canvasH,
+    w: z.w * canvasW,
+    h: z.h * canvasH,
+  };
+}
+
+function getCanvasPointer(e) {
+  const rect = interactCanvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return { x: clientX - rect.left, y: clientY - rect.top };
+}
+
+// ─────────────────────────────────────────────────────────
+//  Camera
+// ─────────────────────────────────────────────────────────
+async function refreshCameraList() {
+  try {
+    await navigator.mediaDevices.getUserMedia({ video: true }); // trigger permission
+  } catch(e) {}
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const sel = document.getElementById('cam-select');
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">— Select camera —</option>';
+    devices.filter(d => d.kind === 'videoinput').forEach(d => {
+      const opt = document.createElement('option');
+      opt.value = d.deviceId;
+      opt.textContent = d.label || `Camera ${d.deviceId.slice(0,8)}...`;
+      if (d.deviceId === prev) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  } catch(e) { logApi('err', 'Camera list failed: ' + e.message); }
+}
+
+async function connectCamera() {
+  const deviceId = document.getElementById('cam-select').value;
+  if (!deviceId) { alert('Select a camera first.'); return; }
+  if (videoStream) videoStream.getTracks().forEach(t => t.stop());
+
+  try {
+    videoStream = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    });
+    videoEl.srcObject = videoStream;
+    videoEl.style.display = 'block';
+    document.getElementById('no-feed').style.display = 'none';
+    videoEl.onloadedmetadata = () => {
+      videoW = videoEl.videoWidth;
+      videoH = videoEl.videoHeight;
+      computeLetterbox();
+      drawZones();
+      setStatus('cam', 'green', `${videoW}×${videoH}`);
+      startFilterPreviewLoop();
+    };
+  } catch(e) {
+    setStatus('cam', 'red', 'ERROR');
+    logApi('err', 'Camera error: ' + e.message);
+  }
+}
+
+function captureStillFrame() {
+  if (!videoEl.videoWidth) return;
+  const a = document.createElement('a');
+  const c = document.createElement('canvas');
+  c.width = videoEl.videoWidth; c.height = videoEl.videoHeight;
+  c.getContext('2d').drawImage(videoEl, 0, 0);
+  a.href = c.toDataURL('image/png');
+  a.download = 'scoreboard-frame.png';
+  a.click();
+}
+
+function loadTestImage() {
+  document.getElementById('img-file-input').click();
+}
+
+function handleImageFile(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    if (videoStream) videoStream.getTracks().forEach(t => t.stop());
+    videoStream = null;
+    // Create a fake stream from the image drawn to a canvas
+    const c = document.createElement('canvas');
+    c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    // Convert to stream
+    const stream = c.captureStream(1);
+    videoEl.srcObject = stream;
+    videoEl.style.display = 'block';
+    document.getElementById('no-feed').style.display = 'none';
+    videoEl.onloadedmetadata = () => {
+      videoW = img.width; videoH = img.height;
+      computeLetterbox();
+      drawZones();
+      setStatus('cam', 'yellow', 'IMAGE');
+      startFilterPreviewLoop();
+    };
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+}
+
+// ─────────────────────────────────────────────────────────
+//  Filter preview loop
+// ─────────────────────────────────────────────────────────
+let fpInterval = null;
+function startFilterPreviewLoop() {
+  if (fpInterval) clearInterval(fpInterval);
+  fpInterval = setInterval(updateFilterPreview, 200);
+}
+
+function updateFilterPreview() {
+  if (!videoEl.videoWidth || zones.length === 0) return;
+  // Show a horizontally-sliced strip of the first selected zone (or first zone)
+  const zone = selectedZone ? zones.find(z => z.id === selectedZone) : zones[0];
+  if (!zone) return;
+
+  const sw = zone.w * videoW, sh = zone.h * videoH;
+  const sx = zone.x * videoW, sy = zone.y * videoH;
+  if (sw < 2 || sh < 2) return;
+
+  fpCanvas.width  = Math.round(sw);
+  fpCanvas.height = Math.round(sh);
+  fpCtx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, fpCanvas.width, fpCanvas.height);
+  applyFilters(fpCtx, fpCanvas.width, fpCanvas.height);
+}
+
+// ─────────────────────────────────────────────────────────
+//  Image filters
+// ─────────────────────────────────────────────────────────
+function applyFilters(ctx, w, h) {
+  if (w < 1 || h < 1) return;
+  const imgData = ctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+  const brightness = settings.brightness;
+  const contrast   = settings.contrast;
+  const threshold  = settings.threshold;
+  const sharpen    = settings.sharpen;
+  const invert     = settings.invert;
+  const grayscale  = settings.grayscale;
+
+  const cf = (259 * (contrast + 255)) / (255 * (259 - contrast));
+
+  for (let i = 0; i < d.length; i += 4) {
+    let r = d[i], g = d[i+1], b = d[i+2];
+
+    // Grayscale
+    if (grayscale) {
+      const gray = 0.299*r + 0.587*g + 0.114*b;
+      r = g = b = gray;
+    }
+
+    // Brightness
+    r = Math.min(255, Math.max(0, r + brightness));
+    g = Math.min(255, Math.max(0, g + brightness));
+    b = Math.min(255, Math.max(0, b + brightness));
+
+    // Contrast
+    r = Math.min(255, Math.max(0, cf * (r - 128) + 128));
+    g = Math.min(255, Math.max(0, cf * (g - 128) + 128));
+    b = Math.min(255, Math.max(0, cf * (b - 128) + 128));
+
+    // Invert
+    if (invert) { r = 255 - r; g = 255 - g; b = 255 - b; }
+
+    // Threshold (binarize)
+    if (threshold > 0) {
+      const luma = 0.299*r + 0.587*g + 0.114*b;
+      const bin  = luma >= threshold ? 255 : 0;
+      r = g = b = bin;
+    }
+
+    d[i] = r; d[i+1] = g; d[i+2] = b;
+  }
+
+  // Sharpen (simple 3x3 kernel)
+  if (sharpen > 0) {
+    const s = sharpen;
+    const kernel = [0,-s,0, -s,1+4*s,-s, 0,-s,0];
+    const src = new Uint8ClampedArray(d);
+    for (let y = 1; y < h-1; y++) {
+      for (let x = 1; x < w-1; x++) {
+        for (let c = 0; c < 3; c++) {
+          let val = 0;
+          for (let ky = -1; ky <= 1; ky++) {
+            for (let kx = -1; kx <= 1; kx++) {
+              val += src[((y+ky)*w+(x+kx))*4+c] * kernel[(ky+1)*3+(kx+1)];
+            }
+          }
+          d[(y*w+x)*4+c] = Math.min(255, Math.max(0, val));
+        }
+      }
+    }
+  }
+
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function updateFilters() {
+  settings.brightness = parseInt(document.getElementById('sl-brightness').value);
+  settings.contrast   = parseInt(document.getElementById('sl-contrast').value);
+  settings.threshold  = parseInt(document.getElementById('sl-threshold').value);
+  settings.sharpen    = parseFloat(document.getElementById('sl-sharpen').value);
+  settings.invert     = document.getElementById('tog-invert').checked;
+  settings.grayscale  = document.getElementById('tog-grayscale').checked;
+  document.getElementById('val-brightness').textContent = settings.brightness;
+  document.getElementById('val-contrast').textContent   = settings.contrast;
+  document.getElementById('val-threshold').textContent  = settings.threshold;
+  document.getElementById('val-sharpen').textContent    = settings.sharpen;
+  saveSettings();
+}
+
+// ─────────────────────────────────────────────────────────
+//  Drawing new zones
+// ─────────────────────────────────────────────────────────
+function startDrawing() {
+  switchTab('zones');
+  drawingMode = true;
+  document.getElementById('drawing-mode-indicator').classList.add('active');
+  document.getElementById('add-zone-hint').style.display = 'none';
+  interactCanvas.style.cursor = 'crosshair';
+}
+
+function cancelDrawing() {
+  drawingMode = false;
+  drawStart = drawCurrent = null;
+  document.getElementById('drawing-mode-indicator').classList.remove('active');
+  document.getElementById('add-zone-hint').style.display = '';
+  drawZones();
+}
+
+function finishDrawing() {
+  if (!drawStart || !drawCurrent) { cancelDrawing(); return; }
+  const n1 = canvasToNorm(drawStart.x, drawStart.y);
+  const n2 = canvasToNorm(drawCurrent.x, drawCurrent.y);
+  const x  = Math.min(n1.x, n2.x);
+  const y  = Math.min(n1.y, n2.y);
+  const w  = Math.abs(n1.x - n2.x);
+  const h  = Math.abs(n1.y - n2.y);
+
+  if (w < 0.01 || h < 0.01) { cancelDrawing(); return; }
+
+  const field = document.getElementById('zone-field-select').value;
+  const zone = {
+    id:    'z_' + Date.now(),
+    field, x, y, w, h,
+  };
+  zones.push(zone);
+  selectedZone = zone.id;
+  readings[zone.id] = { raw:'–', cooked:'–', conf:0, history:[], cropUrl:null, stable:false };
+
+  cancelDrawing();
+  renderZoneList();
+  renderLiveReadings();
+  drawZones();
+  saveLayout('_auto');
+}
+
+// ─────────────────────────────────────────────────────────
+//  Zone interaction (drag / resize)
+// ─────────────────────────────────────────────────────────
+const HANDLE_SIZE = 8; // px
+
+function getZoneHandles(crect) {
+  const { x, y, w, h } = crect;
+  return {
+    nw: { x, y },
+    ne: { x: x+w, y },
+    sw: { x, y: y+h },
+    se: { x: x+w, y: y+h },
+    n:  { x: x+w/2, y },
+    s:  { x: x+w/2, y: y+h },
+    e:  { x: x+w, y: y+h/2 },
+    w:  { x, y: y+h/2 },
+  };
+}
+
+function hitTestHandle(pos, handles) {
+  for (const [name, pt] of Object.entries(handles)) {
+    if (Math.abs(pos.x - pt.x) < HANDLE_SIZE && Math.abs(pos.y - pt.y) < HANDLE_SIZE) return name;
+  }
+  return null;
+}
+
+function hitTestZone(pos, crect) {
+  return pos.x >= crect.x && pos.x <= crect.x + crect.w &&
+         pos.y >= crect.y && pos.y <= crect.y + crect.h;
+}
+
+interactCanvas.addEventListener('mousedown', onPointerDown);
+interactCanvas.addEventListener('mousemove', onPointerMove);
+interactCanvas.addEventListener('mouseup',   onPointerUp);
+interactCanvas.addEventListener('mouseleave',onPointerUp);
+interactCanvas.addEventListener('touchstart', e => { e.preventDefault(); onPointerDown(e); }, { passive:false });
+interactCanvas.addEventListener('touchmove',  e => { e.preventDefault(); onPointerMove(e); }, { passive:false });
+interactCanvas.addEventListener('touchend',   e => { e.preventDefault(); onPointerUp(e);   }, { passive:false });
+interactCanvas.addEventListener('dblclick',   onDoubleClick);
+
+function onPointerDown(e) {
+  const pos = getCanvasPointer(e);
+  if (drawingMode) {
+    drawStart = drawCurrent = pos;
+    return;
+  }
+
+  // Check handles on selected zone first
+  if (selectedZone) {
+    const zone = zones.find(z => z.id === selectedZone);
+    if (zone) {
+      const cr      = normRectToCanvas(zone);
+      const handles = getZoneHandles(cr);
+      const hit     = hitTestHandle(pos, handles);
+      if (hit) {
+        isResizing = true;
+        isDragging = false;
+        resizeHandle = hit;
+        dragTarget   = zone;
+        return;
+      }
+    }
+  }
+
+  // Check if clicking on any zone (back to front)
+  for (let i = zones.length - 1; i >= 0; i--) {
+    const zone = zones[i];
+    const cr = normRectToCanvas(zone);
+    if (hitTestZone(pos, cr)) {
+      selectedZone = zone.id;
+      isDragging   = true;
+      isResizing   = false;
+      dragTarget   = zone;
+      dragOffset   = { x: pos.x - cr.x, y: pos.y - cr.y };
+      drawZones();
+      renderZoneList();
+      return;
+    }
+  }
+
+  // Deselect
+  selectedZone = null;
+  drawZones();
+  renderZoneList();
+}
+
+function onPointerMove(e) {
+  const pos = getCanvasPointer(e);
+
+  if (drawingMode && drawStart) {
+    drawCurrent = pos;
+    drawZones();
+    return;
+  }
+
+  if (isDragging && dragTarget) {
+    const nx = (pos.x - dragOffset.x - canvasOffX) / canvasW;
+    const ny = (pos.y - dragOffset.y - canvasOffY) / canvasH;
+    dragTarget.x = Math.max(0, Math.min(1 - dragTarget.w, nx));
+    dragTarget.y = Math.max(0, Math.min(1 - dragTarget.h, ny));
+    drawZones();
+    return;
+  }
+
+  if (isResizing && dragTarget) {
+    const n = canvasToNorm(pos.x, pos.y);
+    applyResize(dragTarget, resizeHandle, n);
+    drawZones();
+    return;
+  }
+
+  // Cursor hint
+  let cursor = drawingMode ? 'crosshair' : 'default';
+  if (!drawingMode && selectedZone) {
+    const zone = zones.find(z => z.id === selectedZone);
+    if (zone) {
+      const cr = normRectToCanvas(zone);
+      const hit = hitTestHandle(pos, getZoneHandles(cr));
+      if (hit) cursor = getCursorForHandle(hit);
+      else if (hitTestZone(pos, cr)) cursor = 'move';
+    }
+  }
+  interactCanvas.style.cursor = cursor;
+}
+
+function onPointerUp(e) {
+  if (drawingMode && drawStart && drawCurrent) {
+    finishDrawing();
+  }
+  if (isDragging || isResizing) {
+    saveLayout('_auto');
+    updateFilterPreview();
+  }
+  isDragging = isResizing = false;
+  dragTarget = resizeHandle = null;
+}
+
+function onDoubleClick(e) {
+  const pos = getCanvasPointer(e);
+  for (let i = zones.length - 1; i >= 0; i--) {
+    const zone = zones[i];
+    const cr = normRectToCanvas(zone);
+    if (hitTestZone(pos, cr)) {
+      deleteZone(zone.id);
+      return;
+    }
+  }
+}
+
+function applyResize(zone, handle, n) {
+  const x2 = zone.x + zone.w;
+  const y2 = zone.y + zone.h;
+  const minSz = 0.01;
+  if (handle.includes('w')) { zone.x = Math.min(n.x, x2 - minSz); zone.w = x2 - zone.x; }
+  if (handle.includes('e')) { zone.w = Math.max(minSz, n.x - zone.x); }
+  if (handle.includes('n')) { zone.y = Math.min(n.y, y2 - minSz); zone.h = y2 - zone.y; }
+  if (handle.includes('s')) { zone.h = Math.max(minSz, n.y - zone.y); }
+}
+
+function getCursorForHandle(h) {
+  const map = { nw:'nw-resize', ne:'ne-resize', sw:'sw-resize', se:'se-resize', n:'n-resize', s:'s-resize', e:'e-resize', w:'w-resize' };
+  return map[h] || 'pointer';
+}
+
+// ─────────────────────────────────────────────────────────
+//  Draw zones overlay
+// ─────────────────────────────────────────────────────────
+function drawZones() {
+  const w = overlayCanvas.width, h = overlayCanvas.height;
+  oCtx.clearRect(0, 0, w, h);
+  iCtx.clearRect(0, 0, w, h);
+
+  // Draw in-progress rect
+  if (drawingMode && drawStart && drawCurrent) {
+    const field = document.getElementById('zone-field-select').value;
+    const color = FIELD_META[field]?.color || '#fff';
+    iCtx.save();
+    iCtx.strokeStyle = color;
+    iCtx.lineWidth   = 2;
+    iCtx.setLineDash([5, 3]);
+    iCtx.fillStyle   = color + '22';
+    const rx = Math.min(drawStart.x, drawCurrent.x);
+    const ry = Math.min(drawStart.y, drawCurrent.y);
+    const rw = Math.abs(drawStart.x - drawCurrent.x);
+    const rh = Math.abs(drawStart.y - drawCurrent.y);
+    iCtx.fillRect(rx, ry, rw, rh);
+    iCtx.strokeRect(rx, ry, rw, rh);
+    iCtx.restore();
+  }
+
+  // Draw all zones
+  zones.forEach(zone => {
+    const cr    = normRectToCanvas(zone);
+    const meta  = FIELD_META[zone.field] || {};
+    const color = meta.color || '#fff';
+    const sel   = selectedZone === zone.id;
+    const rd    = readings[zone.id];
+    const alpha = sel ? 'aa' : '55';
+
+    oCtx.save();
+    // Fill
+    oCtx.fillStyle = color + '18';
+    oCtx.fillRect(cr.x, cr.y, cr.w, cr.h);
+    // Border
+    oCtx.strokeStyle = color + alpha;
+    oCtx.lineWidth   = sel ? 2 : 1.5;
+    oCtx.setLineDash(sel ? [] : [4, 3]);
+    oCtx.strokeRect(cr.x, cr.y, cr.w, cr.h);
+
+    // Label
+    oCtx.fillStyle = color;
+    oCtx.font = 'bold 11px "Barlow Condensed", sans-serif';
+    oCtx.fillText(meta.label || zone.field, cr.x + 4, cr.y - 4);
+
+    // Reading value overlay
+    if (rd && rd.cooked !== '–') {
+      oCtx.fillStyle = 'rgba(0,0,0,0.7)';
+      const vw = oCtx.measureText(rd.cooked).width + 10;
+      oCtx.fillRect(cr.x + cr.w - vw - 2, cr.y + 2, vw, 20);
+      oCtx.fillStyle = rd.stable ? color : '#aaa';
+      oCtx.font = 'bold 13px "JetBrains Mono", monospace';
+      oCtx.fillText(rd.cooked, cr.x + cr.w - vw + 3, cr.y + 16);
+    }
+
+    // Handles on selected
+    if (sel) {
+      const handles = getZoneHandles(cr);
+      Object.values(handles).forEach(pt => {
+        oCtx.fillStyle = color;
+        oCtx.fillRect(pt.x - HANDLE_SIZE/2, pt.y - HANDLE_SIZE/2, HANDLE_SIZE, HANDLE_SIZE);
+      });
+    }
+    oCtx.restore();
+  });
+}
+
+// ─────────────────────────────────────────────────────────
+//  Zone list UI
+// ─────────────────────────────────────────────────────────
+function renderZoneList() {
+  const list = document.getElementById('zone-list');
+  list.innerHTML = '';
+  if (zones.length === 0) {
+    list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted);font-size:12px">No zones defined.<br>Use "Draw Zone" to add OCR regions.</div>';
+    return;
+  }
+  zones.forEach(zone => {
+    const meta = FIELD_META[zone.field] || {};
+    const rd   = readings[zone.id] || {};
+    const row  = document.createElement('div');
+    row.className = 'zone-item' + (selectedZone === zone.id ? ' selected' : '');
+    row.onclick = () => { selectedZone = zone.id; renderZoneList(); drawZones(); updateFilterPreview(); };
+
+    const confPct = Math.round((rd.conf || 0) * 100);
+    row.innerHTML = `
+      <div class="zone-color" style="background:${meta.color}"></div>
+      <div class="zone-name">${meta.label || zone.field}</div>
+      <div class="reading-value" style="font-size:13px;color:${meta.color}">${rd.cooked || '–'}</div>
+      <div class="zone-conf">${confPct > 0 ? confPct+'%' : ''}</div>
+      <div class="zone-actions">
+        <button class="zone-btn" title="Duplicate" onclick="event.stopPropagation();duplicateZone('${zone.id}')">⧉</button>
+        <button class="zone-btn delete" title="Delete" onclick="event.stopPropagation();deleteZone('${zone.id}')">✕</button>
+      </div>`;
+    list.appendChild(row);
+  });
+}
+
+function deleteZone(id) {
+  zones = zones.filter(z => z.id !== id);
+  delete readings[id];
+  if (selectedZone === id) selectedZone = zones.length ? zones[zones.length-1].id : null;
+  renderZoneList();
+  renderLiveReadings();
+  drawZones();
+  saveLayout('_auto');
+}
+
+function duplicateZone(id) {
+  const orig = zones.find(z => z.id === id);
+  if (!orig) return;
+  const copy = { ...orig, id: 'z_' + Date.now(), x: orig.x + 0.01, y: orig.y + 0.01 };
+  zones.push(copy);
+  readings[copy.id] = { raw:'–', cooked:'–', conf:0, history:[], cropUrl:null, stable:false };
+  selectedZone = copy.id;
+  renderZoneList();
+  renderLiveReadings();
+  drawZones();
+  saveLayout('_auto');
+}
+
+function clearAllZones() {
+  if (!confirm('Delete all zones?')) return;
+  zones = [];
+  readings = {};
+  selectedZone = null;
+  renderZoneList();
+  renderLiveReadings();
+  drawZones();
+}
+
+// ─────────────────────────────────────────────────────────
+//  Preset zone buttons
+// ─────────────────────────────────────────────────────────
+function buildPresetButtons() {
+  const grid = document.getElementById('preset-grid');
+  grid.innerHTML = '';
+  Object.entries(FIELD_META).forEach(([key, meta]) => {
+    const btn = document.createElement('div');
+    btn.className = 'preset-btn';
+    btn.style.color = meta.color;
+    btn.style.borderColor = meta.color + '44';
+    btn.textContent = meta.label;
+    btn.onclick = () => {
+      document.getElementById('zone-field-select').value = key;
+      startDrawing();
+    };
+    grid.appendChild(btn);
+  });
+}
+
+// ─────────────────────────────────────────────────────────
+//  OCR Engine
+// ─────────────────────────────────────────────────────────
+async function initOCR() {
+  const bar = document.getElementById('ocr-init-bar');
+  const msg = document.getElementById('ocr-init-msg');
+
+  try {
+    ocrWorker = await Tesseract.createWorker('eng', 1, {
+      logger: m => {
+        if (m.progress !== undefined) {
+          bar.style.width = (m.progress * 100) + '%';
+          msg.textContent = m.status || 'Loading...';
+        }
+      }
+    });
+
+    // Configure for scoreboard digit reading
+    await ocrWorker.setParameters({
+      tessedit_char_whitelist: '0123456789:.- ',
+      preserve_interword_spaces: '0',
+      tessedit_pageseg_mode: '7',  // single line
+    });
+
+    msg.textContent = 'Ready!';
+    bar.style.width = '100%';
+    setTimeout(() => {
+      document.getElementById('ocr-init-overlay').style.display = 'none';
+    }, 400);
+    setStatus('ocr', 'yellow', 'OCR READY');
+  } catch(e) {
+    msg.textContent = 'Failed to load: ' + e.message;
+    bar.style.background = 'var(--red)';
+    setStatus('ocr', 'red', 'OCR ERROR');
+  }
+}
+
+function updateOCRSettings() {
+  settings.interval    = parseInt(document.getElementById('sl-interval').value);
+  settings.minConf     = parseInt(document.getElementById('sl-confidence').value);
+  settings.voteWindow  = parseInt(document.getElementById('sl-vote').value);
+  settings.digitsOnly  = document.getElementById('tog-digits-only').checked;
+  settings.clockMode   = document.getElementById('tog-clock-mode').checked;
+  document.getElementById('val-interval').textContent   = settings.interval + 'ms';
+  document.getElementById('val-confidence').textContent = settings.minConf + '%';
+  document.getElementById('val-vote').textContent       = settings.voteWindow;
+
+  if (ocrRunning) {
+    clearInterval(ocrInterval);
+    ocrInterval = setInterval(runOCRCycle, settings.interval);
+  }
+  saveSettings();
+}
+
+function updatePad() {
+  settings.pad = parseInt(document.getElementById('sl-pad').value);
+  document.getElementById('val-pad').textContent = settings.pad + 'px';
+  saveSettings();
+}
+
+function toggleOCR() {
+  const enabled = document.getElementById('tog-ocr-running').checked;
+  if (enabled) {
+    if (!ocrWorker) { alert('OCR engine not ready.'); document.getElementById('tog-ocr-running').checked = false; return; }
+    if (!videoEl.videoWidth) { alert('Connect a camera first.'); document.getElementById('tog-ocr-running').checked = false; return; }
+    ocrRunning = true;
+    ocrInterval = setInterval(runOCRCycle, settings.interval);
+    setStatus('ocr', 'green', 'OCR RUNNING');
+  } else {
+    ocrRunning = false;
+    clearInterval(ocrInterval);
+    setStatus('ocr', 'yellow', 'OCR PAUSED');
+  }
+}
+
+// Main OCR cycle — processes each zone
+let _ocrBusy = false;
+async function runOCRCycle() {
+  if (_ocrBusy || !ocrWorker || !videoEl.videoWidth || zones.length === 0) return;
+  _ocrBusy = true;
+
+  // FPS counter
+  fpsCounter++;
+  const now = performance.now();
+  if (now - lastFpsTime > 1000) {
+    document.getElementById('lbl-fps').textContent = fpsCounter + ' FPS';
+    fpsCounter = 0; lastFpsTime = now;
+  }
+
+  const apiPayload = {};
+  let anyChange = false;
+
+  for (const zone of zones) {
+    try {
+      const result = await ocrZone(zone);
+      if (!result) continue;
+
+      const { raw, cooked, conf } = result;
+      const rd = readings[zone.id];
+      const meta = FIELD_META[zone.field] || {};
+
+      // Vote smoothing: keep a window of recent readings
+      rd.history.push({ val: cooked, conf });
+      if (rd.history.length > settings.voteWindow) rd.history.shift();
+
+      // Majority vote over history
+      const votes = {};
+      let bestConf = 0;
+      rd.history.forEach(h => {
+        if (h.conf >= settings.minConf / 100) {
+          votes[h.val] = (votes[h.val] || 0) + 1;
+          if (h.conf > bestConf) bestConf = h.conf;
+        }
+      });
+      const voted = Object.entries(votes).sort((a,b) => b[1]-a[1])[0];
+
+      if (voted && voted[1] >= Math.ceil(settings.voteWindow / 2)) {
+        const stableVal = voted[0];
+        const wasStable = rd.stable && rd.cooked === stableVal;
+
+        rd.raw    = raw;
+        rd.cooked = stableVal;
+        rd.conf   = bestConf;
+        rd.stable = true;
+
+        if (!wasStable && stableVal !== '–' && stableVal !== '') {
+          // New stable reading — add to API payload
+          apiPayload[meta.apiKey || zone.field] = parseForAPI(stableVal, meta.type);
+          anyChange = true;
+        }
+      } else {
+        rd.stable = false;
+      }
+
+      // Always update crop
+      rd.cropUrl = result.cropUrl;
+    } catch(e) {
+      // Continue processing other zones
+    }
+  }
+
+  _ocrBusy = false;
+  drawZones();
+  renderZoneList();
+  renderLiveReadings();
+
+  if (anyChange && apiEnabled && Object.keys(apiPayload).length > 0) {
+    pushToAPI(apiPayload);
+  }
+}
+
+async function ocrZone(zone) {
+  if (!videoEl.videoWidth) return null;
+  const pad = settings.pad;
+  const sx  = Math.max(0, zone.x * videoW - pad);
+  const sy  = Math.max(0, zone.y * videoH - pad);
+  const sw  = Math.min(videoW - sx, zone.w * videoW + pad * 2);
+  const sh  = Math.min(videoH - sy, zone.h * videoH + pad * 2);
+  if (sw < 4 || sh < 4) return null;
+
+  // Scale up for better OCR (Tesseract does better on larger images)
+  const scale = Math.max(1, Math.min(8, Math.round(64 / sh)));
+  procCanvas.width  = Math.round(sw * scale);
+  procCanvas.height = Math.round(sh * scale);
+
+  procCtx.imageSmoothingEnabled = false;
+  procCtx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, procCanvas.width, procCanvas.height);
+  applyFilters(procCtx, procCanvas.width, procCanvas.height);
+
+  const cropUrl = procCanvas.toDataURL('image/png');
+
+  // Tesseract recognition
+  const whitelist = settings.digitsOnly
+    ? (settings.clockMode ? '0123456789:.' : '0123456789')
+    : '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz:.- ';
+
+  await ocrWorker.setParameters({ tessedit_char_whitelist: whitelist });
+
+  const { data } = await ocrWorker.recognize(procCanvas);
+  const raw   = data.text.trim().replace(/\s+/g, ' ');
+  const conf  = data.confidence / 100;
+  const cooked = cleanReading(raw, FIELD_META[zone.field]?.type);
+
+  return { raw, cooked, conf, cropUrl };
+}
+
+function cleanReading(raw, type) {
+  if (!raw) return '–';
+  const s = raw.trim().replace(/[^\d:.\-OIlSBGQ]/g, '');
+  // Common OCR confusions: O→0, I→1, l→1, S→5, B→8, G→6, Q→0
+  const fixed = s
+    .replace(/O/gi, '0').replace(/[Il]/g, '1')
+    .replace(/S/g, '5').replace(/B/g, '8')
+    .replace(/G/g, '6').replace(/Q/g, '0');
+
+  if (!fixed) return '–';
+
+  switch (type) {
+    case 'int': {
+      const n = parseInt(fixed.replace(/[^0-9]/g, ''));
+      return isNaN(n) ? '–' : String(n);
+    }
+    case 'clock': {
+      // Accept M:SS or MM:SS
+      const match = fixed.match(/(\d{1,2})[:\.](\d{2})/);
+      if (match) return match[1] + ':' + match[2];
+      const digits = fixed.replace(/[^0-9]/g, '');
+      if (digits.length >= 3) {
+        const m = digits.slice(0, digits.length - 2);
+        const s = digits.slice(-2);
+        return m + ':' + s;
+      }
+      return fixed;
+    }
+    case 'period': {
+      const d = fixed.replace(/[^0-9]/g, '');
+      if (!d) return fixed.toUpperCase();
+      const n = parseInt(d);
+      if (n >= 1 && n <= 4) return 'Q' + n;
+      if (n === 5) return 'OT';
+      return 'Q' + d;
+    }
+    default:
+      return fixed;
+  }
+}
+
+function parseForAPI(val, type) {
+  if (type === 'int') return parseInt(val) || 0;
+  return val;
+}
+
+// ─────────────────────────────────────────────────────────
+//  Live readings UI
+// ─────────────────────────────────────────────────────────
+function renderLiveReadings() {
+  const container = document.getElementById('live-readings');
+  const activeTab = document.querySelector('#tab-live').classList.contains('active');
+  if (!activeTab) return; // skip if tab not visible
+
+  // Update existing cards or build from scratch
+  zones.forEach(zone => {
+    const rd   = readings[zone.id] || {};
+    const meta = FIELD_META[zone.field] || {};
+    let card   = document.getElementById('rc-' + zone.id);
+
+    if (!card) {
+      card = document.createElement('div');
+      card.className = 'reading-card';
+      card.id = 'rc-' + zone.id;
+      container.appendChild(card);
+    }
+
+    const confPct = Math.round((rd.conf || 0) * 100);
+    const confColor = confPct >= 80 ? '#39ff7a' : confPct >= 50 ? '#ffd234' : '#ff3b5c';
+    const smoothDots = rd.history.map((h, i) => {
+      const match = h.val === rd.cooked;
+      return `<div class="smooth-dot ${match ? 'match' : ''}" title="${h.val}"></div>`;
+    }).join('');
+
+    card.innerHTML = `
+      <div class="reading-card-header">
+        <div class="zone-color" style="background:${meta.color};width:8px;height:8px;border-radius:1px"></div>
+        <span>${meta.label || zone.field}</span>
+        <span style="margin-left:auto;font-family:'JetBrains Mono',monospace;font-size:9px;color:${rd.stable?'var(--green)':'var(--muted)'}">${rd.stable ? '● STABLE' : '○ READING'}</span>
+      </div>
+      <div class="reading-card-body">
+        <div>
+          <div class="reading-value" style="color:${rd.stable ? meta.color : 'var(--muted)'}">${rd.cooked || '–'}</div>
+          <div class="conf-bar"><div class="conf-fill" style="width:${confPct}%;background:${confColor}"></div></div>
+        </div>
+        ${rd.cropUrl ? `<img class="reading-crop" src="${rd.cropUrl}" alt="crop">` : '<div class="reading-crop" style="display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:10px">NO CROP</div>'}
+        <div class="reading-meta">
+          <span>CONF: <span style="color:${confColor}">${confPct}%</span></span>
+          <span>RAW: <span style="color:var(--text);opacity:0.7">${(rd.raw||'').slice(0,12)}</span></span>
+          <div class="smooth-indicator">${smoothDots}</div>
+        </div>
+      </div>`;
+  });
+
+  // Remove stale cards
+  const currentIds = new Set(zones.map(z => 'rc-' + z.id));
+  Array.from(container.children).forEach(el => {
+    if (!currentIds.has(el.id)) el.remove();
+  });
+}
+
+function clearLiveLog() {
+  document.getElementById('live-readings').innerHTML = '';
+}
+
+// ─────────────────────────────────────────────────────────
+//  API Output
+// ─────────────────────────────────────────────────────────
+function toggleAPI() {
+  apiEnabled = document.getElementById('tog-api-enabled').checked;
+  setStatus('api', apiEnabled ? 'green' : 'red', apiEnabled ? 'API ON' : 'API OFF');
+}
+
+async function testAPIConnection() {
+  const url = document.getElementById('api-url-input').value;
+  try {
+    const r = await fetch(url.replace('/api/state', '/api/schema'), { method:'GET' });
+    if (r.ok) { logApi('ok', 'Connection OK — schema received'); alert('✅ Server reachable!'); }
+    else       { logApi('err', 'HTTP ' + r.status); alert('❌ Server returned ' + r.status); }
+  } catch(e)  { logApi('err', e.message); alert('❌ Cannot reach server: ' + e.message); }
+}
+
+async function pushToAPI(payload) {
+  const url = document.getElementById('api-url-input').value;
+  const body = JSON.stringify(payload);
+  const t0 = performance.now();
+  try {
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    const ms = Math.round(performance.now() - t0);
+    logApi(r.ok ? 'ok' : 'err', `${JSON.stringify(payload).slice(0,60)} (${ms}ms)`);
+  } catch(e) {
+    logApi('err', e.message);
+  }
+}
+
+function pushAllManual() {
+  const payload = {};
+  zones.forEach(zone => {
+    const rd   = readings[zone.id];
+    const meta = FIELD_META[zone.field];
+    if (rd && rd.cooked !== '–' && meta) {
+      payload[meta.apiKey] = parseForAPI(rd.cooked, meta.type);
+    }
+  });
+  if (Object.keys(payload).length === 0) { alert('No readings available yet.'); return; }
+  pushToAPI(payload);
+}
+
+function logApi(type, msg) {
+  const log  = document.getElementById('api-log');
+  const entry = document.createElement('div');
+  entry.className = 'api-log-entry';
+  const time = new Date().toLocaleTimeString('en-US', { hour12:false });
+  entry.innerHTML = `
+    <span class="api-log-time">${time}</span>
+    <span class="api-log-method">POST</span>
+    <span class="api-log-body">${msg}</span>
+    <span class="api-log-status ${type}">${type === 'ok' ? '✓' : '✗'}</span>`;
+  log.insertBefore(entry, log.firstChild);
+  while (log.children.length > 50) log.removeChild(log.lastChild);
+}
+
+// ─────────────────────────────────────────────────────────
+//  Layout save/load
+// ─────────────────────────────────────────────────────────
+function saveLayout(name) {
+  const key  = name || document.getElementById('layout-name-input').value.trim() || '_default';
+  const layouts = JSON.parse(localStorage.getItem('ocr_layouts') || '{}');
+  layouts[key] = {
+    zones: zones.map(z => ({ ...z })),
+    settings: { ...settings },
+    ts: Date.now(),
+  };
+  localStorage.setItem('ocr_layouts', JSON.stringify(layouts));
+  if (name !== '_auto') renderSavedLayouts();
+}
+
+function loadLayout(name) {
+  const key = name || document.getElementById('layout-name-input').value.trim() || '_default';
+  const layouts = JSON.parse(localStorage.getItem('ocr_layouts') || '{}');
+  const saved = layouts[key];
+  if (!saved) { alert('Layout "' + key + '" not found.'); return; }
+  zones = saved.zones.map(z => ({ ...z }));
+  Object.assign(settings, saved.settings || {});
+  readings = {};
+  zones.forEach(z => { readings[z.id] = { raw:'–', cooked:'–', conf:0, history:[], cropUrl:null, stable:false }; });
+  applySettingsToUI();
+  renderZoneList();
+  renderLiveReadings();
+  drawZones();
+}
+
+function renderSavedLayouts() {
+  const layouts = JSON.parse(localStorage.getItem('ocr_layouts') || '{}');
+  const el = document.getElementById('saved-layouts-list');
+  const names = Object.keys(layouts).filter(k => k !== '_auto');
+  if (names.length === 0) { el.innerHTML = '<span>No saved layouts.</span>'; return; }
+  el.innerHTML = '';
+  names.forEach(name => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:6px;margin-bottom:4px';
+    const ts = new Date(layouts[name].ts).toLocaleDateString();
+    row.innerHTML = `
+      <span style="flex:1;color:var(--text)">${name}</span>
+      <span style="color:var(--muted);font-size:10px">${ts}</span>
+      <button class="btn btn-ghost btn-sm" onclick="loadLayout('${name}')">Load</button>
+      <button class="btn btn-ghost btn-sm" onclick="deleteLayout('${name}')">✕</button>`;
+    el.appendChild(row);
+  });
+}
+
+function deleteLayout(name) {
+  const layouts = JSON.parse(localStorage.getItem('ocr_layouts') || '{}');
+  delete layouts[name];
+  localStorage.setItem('ocr_layouts', JSON.stringify(layouts));
+  renderSavedLayouts();
+}
+
+function saveSettings() {
+  localStorage.setItem('ocr_settings', JSON.stringify(settings));
+}
+
+function loadSavedSettings() {
+  const saved = JSON.parse(localStorage.getItem('ocr_settings') || '{}');
+  Object.assign(settings, saved);
+  applySettingsToUI();
+  // Load auto-saved layout
+  const layouts = JSON.parse(localStorage.getItem('ocr_layouts') || '{}');
+  if (layouts['_auto']) {
+    zones = layouts['_auto'].zones.map(z => ({ ...z }));
+    zones.forEach(z => { readings[z.id] = { raw:'–', cooked:'–', conf:0, history:[], cropUrl:null, stable:false }; });
+    renderZoneList();
+    renderLiveReadings();
+  }
+}
+
+function applySettingsToUI() {
+  document.getElementById('sl-brightness').value  = settings.brightness;
+  document.getElementById('sl-contrast').value    = settings.contrast;
+  document.getElementById('sl-threshold').value   = settings.threshold;
+  document.getElementById('sl-sharpen').value     = settings.sharpen;
+  document.getElementById('tog-invert').checked   = settings.invert;
+  document.getElementById('tog-grayscale').checked= settings.grayscale;
+  document.getElementById('sl-interval').value    = settings.interval;
+  document.getElementById('sl-confidence').value  = settings.minConf;
+  document.getElementById('sl-vote').value        = settings.voteWindow;
+  document.getElementById('tog-digits-only').checked = settings.digitsOnly;
+  document.getElementById('tog-clock-mode').checked  = settings.clockMode;
+  document.getElementById('sl-pad').value         = settings.pad;
+  document.getElementById('val-brightness').textContent  = settings.brightness;
+  document.getElementById('val-contrast').textContent    = settings.contrast;
+  document.getElementById('val-threshold').textContent   = settings.threshold;
+  document.getElementById('val-sharpen').textContent     = settings.sharpen;
+  document.getElementById('val-interval').textContent    = settings.interval + 'ms';
+  document.getElementById('val-confidence').textContent  = settings.minConf + '%';
+  document.getElementById('val-vote').textContent        = settings.voteWindow;
+  document.getElementById('val-pad').textContent         = settings.pad + 'px';
+}
+
+// ─────────────────────────────────────────────────────────
+//  Status helpers
+// ─────────────────────────────────────────────────────────
+function setStatus(name, color, label) {
+  document.getElementById('dot-' + name).className = 'status-dot ' + color;
+  document.getElementById('lbl-' + name).textContent = label;
+}
+
+// ─────────────────────────────────────────────────────────
+//  Tabs
+// ─────────────────────────────────────────────────────────
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => switchTab(tab.dataset.tab));
+});
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id === 'tab-' + name));
+  if (name === 'live') renderLiveReadings();
+}
+
+// ─────────────────────────────────────────────────────────
+//  Boot
+// ─────────────────────────────────────────────────────────
+(async function boot() {
+  loadSavedSettings();
+  buildPresetButtons();
+  renderSavedLayouts();
+  await refreshCameraList();
+  drawZones();
+  renderZoneList();
+  await initOCR();
+})();
+</script>
+</body>
+</html>
